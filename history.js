@@ -19,7 +19,7 @@ function missing(error) {
   throw error
 }
 
-async function fileNames(folder) {
+export async function fileNames(folder) {
   const directory = await lstat(folder).catch(missing)
   if (!directory?.isDirectory()) return []
   const entries = await readdir(folder, { withFileTypes: true }).catch(missing)

@@ -1,4 +1,4 @@
-﻿# dsh-weekly-goal
+# dsh-weekly-goal
 
 A workspace journal for DeepSeek Harness. Record daily work and learning, turn
 the journal into weekly and monthly reports, and review the month's goals
@@ -29,9 +29,25 @@ against the evidence you've saved.
 - **AI 对话** has its own tab with a conversation picker and a **新对话** button.
   Conversations are saved by workspace. **存入整理记录** saves one reply and
   **存整段对话** saves the transcript to the selected day's notes.
+  Press Enter to send and Shift + Enter to insert a line break.
+  **管理对话** lets you rename a conversation or ask the selected model to
+  suggest a title from its messages. Edit the suggestion before saving it.
+  **删除对话** moves the conversation files to the workspace's local trash
+  after confirmation.
   **用 AI 读图** opens a chat with that day's images selected. Select a model
   marked **支持图片** to send images to it. Weekly templates are used to
   generate weekly reports.
+- In **AI 对话 → 查任务**, start typing to find task mentions across
+  the workspace's saved journals, AI notes, reports and monthly goals. You can
+  also choose a period with an empty keyword to look at that period's records.
+  Open a source from its search result, or save excerpts to the date shown
+  on the save button. The search runs locally.
+- In **AI 对话 → 复盘**, start a conversation by describing what happened or
+  asking what might have gone wrong. The AI helps examine the causes, discuss
+  the evidence and find a practical next step. **参考记录（可选）** adds records
+  from a period such as this week, this month or this year. The default uses
+  the conversation. Reopen an earlier review or save its replies to the day's
+  AI notes.
 
 ## Files it writes
 
@@ -45,15 +61,18 @@ against the evidence you've saved.
 <workspace>/周报/2026-11 目标复盘.md      goal review
 <workspace>/周报/附件/<日期>/             original images and data files
 <workspace>/周报/对话/                    saved AI exchanges
+<workspace>/周报/对话/.trash/<id>/        recycled conversations
 <workspace>/周报/.backup/                previous versions of journal and reports
 <workspace>/周报/模板/<名字>.md          your own summary structures, optional
 ```
 
 An AI request sends relevant excerpts and selected images to the configured DSH
 model. Chat uses the current day's original and AI notes and the latest eight
-exchanges in the selected conversation. The
-optional context includes up to 14 days of notes, three weekly reports, the
-previous month's report, and the selected month's goals.
+exchanges in the selected conversation. The optional context includes up to 14
+days of notes, three weekly reports, the previous month's report, and the
+selected month's goals. Dedicated review conversations use the period's
+records when you select **参考记录（可选）**. A broad period uses a selection of
+records across that period and reports the evidence coverage.
 
 Supported images are PNG, JPEG, WebP and GIF (8 MB each). Each chat request can
 include up to four selected images, subject to the host's model limits.

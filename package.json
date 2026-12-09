@@ -1,6 +1,6 @@
 {
   "name": "dsh-weekly-goal",
-  "version": "0.4.0",
+  "version": "0.6.4",
   "description": "Workspace journal, weekly and monthly reports, and AI-assisted goal reviews.",
   "type": "module",
   "author": "Dashboard <yh15662632894@gmail.com>",
@@ -27,6 +27,7 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./tasks": "./tasks.js",
     "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
@@ -35,6 +36,7 @@
     "index.js",
     "storage.js",
     "history.js",
+    "tasks.js",
     "client.js",
     "cordis.patch.yml",
     "icon.svg",

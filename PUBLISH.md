@@ -15,7 +15,7 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `package.json` | 包名 `dsh-weekly-goal`，版本 `0.4.0`；已声明 `dsh.bundle`（安装必需）、`dsh.client`；补齐了 `author` / `license` / `homepage` / `repository` / `keywords`（含 `dsh-plugin`）/ `publishConfig`，并把 `LICENSE` 加入 `files` |
+| `package.json` | 包名 `dsh-weekly-goal`，版本 `0.6.4`；已声明 `dsh.bundle`（安装必需）、`dsh.client`；补齐了 `author` / `license` / `homepage` / `repository` / `keywords`（含 `dsh-plugin`）/ `publishConfig`，并把 `LICENSE` 加入 `files` |
 | `LICENSE` | MIT，署名 `Dashboard` |
 | `client.js` / `index.js` / `cordis.patch.yml` / `README.md` | 包名、路由前缀 `/plugins/dsh-weekly-goal`、slot id `weekly-goal`、localStorage 命名空间全部一致改名 |
 | `assets/icon-180.png` | 180×180 **位图**图标（目录的 `icon:` 不收 SVG） |
@@ -88,16 +88,17 @@ npm login                       # 用 higreter 的 npm 账号
 npm publish --access public
 ```
 
-`dsh-weekly-goal` 这个名字已核实**当前未被占用**（registry 返回 404）。
+`dsh-weekly-goal` 这个名字已经占用并发布过（`0.4.0` 已于 2026-12-09 上线，
+`0.6.4` 是后续版本，不走新包的 staged 审核）。
 
 > ⚠️ **新包名在 `npm publish` 成功的那一刻还不一定装得上**：npm 有时先留一个
 > `0.0.0-stage` 占位，或 tarball 几分钟内返回 `Not found`。提交前务必按产物核对，
-> 而不是看终端打印的 `+ dsh-weekly-goal@0.4.0`：
+> 而不是看终端打印的 `+ dsh-weekly-goal@0.6.4`：
 >
 > ```powershell
-> npm view dsh-weekly-goal dist-tags.latest version   # 都应是 0.4.0
+> npm view dsh-weekly-goal dist-tags.latest version   # 都应是 0.6.4
 > npm view dsh-weekly-goal dist.tarball               # 复制这个 URL 下载验证能解开
-> npm pack dsh-weekly-goal@0.4.0 --dry-run            # 能列出 index.js/client.js 等
+> npm pack dsh-weekly-goal@0.6.4 --dry-run            # 能列出 index.js/client.js 等
 > ```
 >
 > 国内默认走 `registry.npmmirror.com` 镜像，可能滞后几小时都把占位版当 latest。
@@ -160,7 +161,7 @@ npm publish --access public
 `dsh-weekly-goal/` 是两个独立目录，互不干扰——所以改新目录**不会**弄坏正在
 跑的周报面板。
 
-想让本机也用发布名，可以等 npm 上 `dsh-weekly-goal@0.4.0` 可安装后，另开一个
+想让本机也用发布名，可以等 npm 上 `dsh-weekly-goal@0.6.4` 可安装后，另开一个
 profile 用 `dsh plugin add dsh-weekly-goal` 安装验证；或直接把新目录重新 link 安装。
 在此之前别去动 `dsh-weekly-report/` 的 `package.json` name，否则 cordis 会按新名
 `require('dsh-weekly-goal')` 找不到本地包。

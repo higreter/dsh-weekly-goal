@@ -1,4 +1,4 @@
-﻿- insert:
+- insert:
     - id: weekly-goal
       name: 'dsh-weekly-goal'
       config: {}

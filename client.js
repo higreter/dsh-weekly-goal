@@ -1,4 +1,4 @@
-﻿/**
+/**
  * dsh-weekly-goal — client half.
  *
  * A sidebar panel: pick a workspace, browse the days of one week, write what
@@ -267,6 +267,57 @@ window.__ModuleLoader__.load({
   align-items: end;
 }
 .wr-chat-controls .wr-field-input { width: 100%; }
+.wr-task-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(105px, 150px);
+  align-items: end;
+  gap: 8px 10px;
+}
+.wr-task-results {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wr-task-result {
+  display: grid;
+  gap: 5px;
+  padding: 12px 18px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wr-task-result + .wr-task-result { border-top: 1px solid var(--wr-line); }
+.wr-task-result .wr-source-link { color: var(--wr-accent); }
+.wr-task-snippet {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  white-space: pre-wrap;
+  color: var(--wr-ink);
+  font-size: 13px;
+}
+.wr-task-snippet mark { background: var(--wr-selected); color: var(--wr-accent); border-radius: 2px; }
+.wr-chat-menu { position: relative; }
+.wr-chat-menu > summary { width: max-content; }
+.wr-chat-menu-panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 5px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 120px;
+  padding: 4px;
+  border: 1px solid var(--wr-line);
+  border-radius: 8px;
+  background: var(--wr-base);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--wr-ink) 12%, transparent);
+}
+.wr-chat-menu-panel .wr-btn { text-align: start; }
+.wr-source-dialog.wr-chat-dialog { width: min(440px, calc(100% - 24px)); }
+.wr-btn-danger { color: var(--wr-error); border-color: var(--wr-error); }
+.wr-btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--wr-error) 9%, var(--wr-base)); border-color: var(--wr-error); }
 .wr-ai-panel { scroll-margin-top: 16px; }
 .wr-ai-panel .wr-journal .wr-textarea, .wr-ai-panel .wr-journal .wr-markdown { min-height: 145px; }
 .wr-fill { flex: 1 1 auto; }
@@ -352,11 +403,13 @@ window.__ModuleLoader__.load({
   .wr-history-filters > :first-child { grid-column: 1 / -1; }
   .wr-chat-controls { grid-template-columns: minmax(0, 1fr) auto; }
   .wr-chat-controls > :first-child { grid-column: 1 / -1; }
+  .wr-task-form { grid-template-columns: minmax(0, 1fr) minmax(84px, 105px); }
 }
 @container wr-panel (max-width: 420px) {
   .wr-shell { padding-inline: 12px; }
   .wr-settings-grid { grid-template-columns: 1fr; }
   .wr-card-head, .wr-card-body, .wr-card-foot { padding-inline: 12px; }
+  .wr-task-result { padding-inline: 12px; }
   .wr-day strong { font-size: 14px; }
   .wr-metric { padding: 8px; }
   .wr-nav { gap: 13px; }
@@ -645,7 +698,7 @@ window.__ModuleLoader__.load({
       return [...result.values()]
     }
 
-    const documentReference = /\d{4}(?:-\d{2}-\d{2}(?: AI 整理)?|-W\d{2} (?:总结|评价)|-\d{2} (?:月报|目标复盘))\.md/.source
+    const documentReference = /\d{4}(?:(?:-\d{2}-\d{2}(?: AI 整理)?|-W\d{2} (?:总结|评价)|-\d{2} (?:月报|目标复盘))\.md|-\d{2} 目标\.json)/.source
     const documentPath = new RegExp(`^${documentReference}$`)
     const inlineTokens = new RegExp([
       /!?\[([^\]\n]*)\]\((<[^>\n]+>|[^)\n]+)\)/.source,
@@ -776,13 +829,17 @@ window.__ModuleLoader__.load({
     }
 
     function ReportedMarkdown({ source, root }) {
-      const [content, ...appendix] = source.split(/\r?\n<!-- wr-evidence -->\r?\n/)
-      const sources = appendix.join('\n').replace(/^## 资料来源\r?\n+/, '').trim()
+      const sources = new Set()
+      const marker = /^<!-- wr-evidence -->\r?\n## 资料来源\r?\n\r?\n((?:- \[[^\r\n]+\]\([^\r\n]+\)(?:\r?\n|$))+)/gm
+      const content = source.replace(/^<!-- \/?wr-task-archive -->(?:\r?\n|$)/gm, '').replace(marker, (_block, links) => {
+        for (const link of links.trim().split(/\r?\n/)) sources.add(link)
+        return '\n'
+      })
       return h(React.Fragment, null,
         h(Markdown, { source: content, root, evidence: true }),
-        sources ? h('details', { className: 'wr-evidence-index' },
+        sources.size ? h('details', { className: 'wr-evidence-index' },
           h('summary', null, '资料来源'),
-          h(Markdown, { source: sources, root, evidence: true })) : null)
+          h(Markdown, { source: [...sources].join('\n'), root, evidence: true })) : null)
     }
 
     function routeFromValue(value) {
@@ -1262,22 +1319,276 @@ window.__ModuleLoader__.load({
           h(JournalError, { journal: notes })))
     }
 
+    function ConversationDialog({ mode, root, id, date, name, route, hasTurns, close, updated }) {
+      const [title, setTitle] = useState(name ?? '')
+      const [pending, setPending] = useState('')
+      const [error, setError] = useState('')
+      const dialogRef = useRef(null)
+      const deleting = mode === 'delete'
+      const saving = pending === 'save'
+      useEffect(() => {
+        const dialog = dialogRef.current
+        dialog.showModal()
+        return () => dialog.close()
+      }, [])
+
+      async function suggest() {
+        if (pending || !hasTurns) return
+        setPending('suggest')
+        setError('')
+        try {
+          const result = await post('/chat/title/suggest', { root, id, ...route })
+          setTitle(result.title)
+        } catch (failure) {
+          setError(failure.message)
+        } finally {
+          setPending('')
+        }
+      }
+
+      async function save(event) {
+        event.preventDefault()
+        if (pending || (!deleting && !title.trim())) return
+        setPending('save')
+        setError('')
+        try {
+          if (deleting) await post('/chat/delete', { root, id })
+          else await post('/chat/title', { root, id, date, title })
+          close()
+          updated(mode)
+        } catch (failure) {
+          setError(failure.message)
+        } finally {
+          setPending('')
+        }
+      }
+
+      return h('dialog', {
+        ref: dialogRef, className: 'wr-source-dialog wr-chat-dialog',
+        'aria-labelledby': 'wr-chat-dialog-title', onClose: close,
+        onCancel: (event) => { if (saving) event.preventDefault() },
+      },
+      h('form', { onSubmit: save },
+        h('div', { className: 'wr-card-head' },
+          h('h3', { id: 'wr-chat-dialog-title' }, deleting ? '删除这段对话？' : '重命名对话')),
+        h('div', { className: 'wr-card-body wr-stack' },
+          deleting ? h('p', null, `「${name || '当前对话'}」将移到此工作区的本地回收站。`)
+            : h(React.Fragment, null,
+              h(Field, { label: '对话名称' }, h('input', {
+                type: 'text', className: 'wr-field-input', autoFocus: true, value: title, maxLength: 60,
+                disabled: !!pending, placeholder: '给这段对话取个名字',
+                onChange: (event) => setTitle(event.target.value),
+              })),
+              h('div', null, h(Button, {
+                disabled: !!pending || !hasTurns, onClick: suggest,
+                title: hasTurns ? undefined : '发一条消息后即可根据内容拟标题',
+              }, pending === 'suggest' ? '正在拟标题…' : '根据内容拟标题'))),
+          error ? h(Notice, { error: true }, error) : null),
+        h('div', { className: 'wr-card-foot' },
+          h(Button, { variant: 'quiet', disabled: saving, onClick: close }, '取消'),
+          h(Button, {
+            type: 'submit', variant: deleting ? 'danger' : 'primary',
+            disabled: !!pending || (!deleting && !title.trim()),
+          }, saving ? deleting ? '删除中…' : '保存中…' : deleting ? '删除对话' : '保存名称'))))
+    }
+
+    function ConversationMenu({ root, id, date, name, route, hasTurns, canDelete, updated }) {
+      const [mode, setMode] = useState('')
+      const menu = useRef(null)
+
+      function choose(action) {
+        menu.current.open = false
+        setMode(action)
+      }
+
+      return h(React.Fragment, null,
+        h('details', {
+          ref: menu, className: 'wr-chat-menu',
+          onBlur(event) {
+            if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+          },
+          onKeyDown(event) {
+            if (event.key === 'Escape') event.currentTarget.open = false
+          },
+        },
+        h('summary', { className: 'wr-btn' }, '管理对话'),
+        h('div', { className: 'wr-chat-menu-panel' },
+          h(Button, { variant: 'quiet', onClick: () => choose('rename') }, '重命名'),
+          h(Button, {
+            variant: 'quiet', className: 'wr-danger-text', disabled: !canDelete, onClick: () => choose('delete'),
+          }, '删除对话'))),
+        mode ? h(ConversationDialog, {
+          mode, root, id, date, name, route, hasTurns, close: () => setMode(''), updated,
+        }) : null)
+    }
+
+    const taskScopes = {
+      all: '不限时间',
+      week: '本周',
+      'last-week': '上周',
+      month: '本月',
+      'last-month': '上月',
+      year: '今年',
+      'last-year': '去年',
+      rolling: '近一年',
+    }
+    const emptyTaskFilters = { keyword: '', scope: 'all', page: 1 }
+
+    function taskRangeText(range) {
+      return range.start ? `${range.label}（${range.start} 至 ${range.end}）` : range.label
+    }
+
+    function archiveTaskNote(content) {
+      return '<!-- wr-task-archive -->\n' + content + '\n<!-- /wr-task-archive -->'
+    }
+
+    function useNoteRecorder(root, date, notes) {
+      const [recording, setRecording] = useState(false)
+      const [feedback, setFeedback] = useState(null)
+      const disabled = recording || !notes.ready || notes.status === 'conflict'
+
+      async function record(load) {
+        if (disabled) return
+        setRecording(true)
+        setFeedback(null)
+        try {
+          const text = (await load()).trim()
+          if (!text) throw new Error('没有可保存的内容')
+          if (notes.text.includes(text)) {
+            setFeedback({ text: '这段内容已在当天的整理记录中。' })
+            return
+          }
+          const content = [notes.text.trimEnd(), text].filter(Boolean).join('\n\n')
+          const requestBody = JSON.stringify({ root, date, content, expected: '0'.repeat(64) })
+          if (new TextEncoder().encode(requestBody).byteLength > 1024 * 1024) {
+            throw new Error('当天的整理记录已接近 1 MB。请减少要保存的内容。')
+          }
+          if (!notes.append(text)) throw new Error('请切回要保存的日期后重试')
+          if (await notes.flush()) setFeedback({ text: `已存入 ${shortDate(date)} 的整理记录。` })
+          else setFeedback({ error: true, text: '整理记录暂未保存，请在每日日志里检查保存状态。' })
+        } catch (error) {
+          setFeedback({ text: error.message, error: true })
+        } finally {
+          setRecording(false)
+        }
+      }
+
+      return { record, recording, disabled, feedback }
+    }
+
+    function highlightedSnippet(text, keyword) {
+      if (!keyword) return text
+      const literal = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return text.split(new RegExp(`(${literal})`, 'gi')).map((part, index) =>
+        index % 2 ? h('mark', { key: index }, part) : part)
+    }
+
+    function TaskLookup({ root, date, today, visible, filters, setFilters, notes }) {
+      const openSource = React.useContext(SourceNavigation)
+      const { keyword, scope, page } = filters
+      const q = keyword.trim()
+      const [submitted, setSubmitted] = useState(q)
+      const [savedSearch, setSavedSearch] = useState('')
+      const resultHead = useRef(null)
+      const { record, disabled: saveDisabled, feedback } = useNoteRecorder(root, date, notes)
+      const searching = !!q || scope !== 'all'
+      const path = visible && searching && q === submitted ? query('/tasks/search', { root, scope, q, page, anchor: today }) : ''
+      const resource = useResource(path)
+      const result = resource.data
+
+      useEffect(() => {
+        if (q === submitted) return undefined
+        const timer = window.setTimeout(() => setSubmitted(q), 250)
+        return () => window.clearTimeout(timer)
+      }, [q, submitted])
+
+      function filter(changes) {
+        setFilters((current) => ({ ...current, page: 1, ...changes }))
+      }
+
+      function changePage(page) {
+        resultHead.current?.scrollIntoView({ block: 'start' })
+        filter({ page })
+      }
+
+      function savePage() {
+        const title = `## 任务查找 · ${result.query || '工作记录'}\n\n范围：${taskRangeText(result.range)} · 第 ${result.page} / ${result.pages} 页`
+        const items = result.records.map(({ name, snippet }) =>
+          `- [${name}](${encodeURI(name)})\n\n${snippet.split('\n').map((line) => `> ${line}`).join('\n')}`)
+        setSavedSearch(path)
+        return record(() => archiveTaskNote([title, ...items].join('\n\n')))
+      }
+
+      return h('section', { className: 'wr-stack', 'aria-label': '查任务' },
+        h('div', { className: 'wr-card wr-card-body wr-stack' },
+          h('form', { className: 'wr-task-form', role: 'search', onSubmit: (event) => {
+            event.preventDefault()
+            if (q === submitted && path) resource.reload()
+            else setSubmitted(q)
+          } },
+          h(Field, { label: '搜历史任务' }, h('input', {
+            className: 'wr-field-input', type: 'search', value: keyword, maxLength: 160,
+            placeholder: '项目名、任务名或关键词',
+            onChange: (event) => filter({ keyword: event.target.value }),
+          })),
+          h(Field, { label: '时间范围' }, h('select', {
+            className: 'wr-select', value: scope, onChange: (event) => filter({ scope: event.target.value }),
+          }, Object.entries(taskScopes).map(([value, label]) => h('option', { key: value, value }, label))))),
+          !searching ? h('div', { className: 'wr-row' },
+            h('span', { className: 'wr-muted' }, '按周期回看'),
+            ['week', 'month', 'year'].map((value) => h(Button, {
+              key: value, onClick: () => filter({ scope: value }),
+            }, taskScopes[value]))) : null),
+        resource.error ? h(Notice, { error: true }, resource.error) : null,
+        searching && !result && !resource.error ? h(Notice, null, '正在查找工作记录…') : null,
+        result ? h('section', { className: 'wr-card', 'aria-label': '查找结果' },
+          h('div', { className: 'wr-card-head', ref: resultHead },
+            h('div', { className: 'wr-card-title' },
+              h('h3', null, result.query ? `“${result.query}”` : `${result.range.label}的工作记录`),
+              h('span', { className: 'wr-meta', role: 'status' }, `${taskRangeText(result.range)} · ${result.total} 份记录`))),
+          result.records.length ? h(React.Fragment, null,
+            h('ul', { className: 'wr-task-results', 'aria-label': '任务查找结果' },
+              result.records.map((item) => h('li', { className: 'wr-task-result', key: item.name },
+                h('p', { className: 'wr-task-snippet' }, highlightedSnippet(item.snippet, result.query)),
+                h('div', { className: 'wr-row wr-meta' },
+                  h('span', null, item.kind === 'goals' ? '月度目标' : historyKinds[item.kind]),
+                  citation(root, item.name, item.name, openSource),
+                  result.range.start && (item.start < result.range.start || item.end > result.range.end)
+                    ? h('span', null, `覆盖 ${item.start} 至 ${item.end}`) : null)))),
+            h('div', { className: 'wr-card-foot' },
+              h(Button, {
+                variant: 'quiet', disabled: saveDisabled || !!resource.error, onClick: savePage,
+                title: `保存本页摘录到 ${date} 的整理记录`,
+              }, `保存摘录到 ${shortDate(date)}`),
+              result.pages > 1 ? h('div', { className: 'wr-row' },
+                h(Button, { disabled: result.page === 1, onClick: () => changePage(result.page - 1) }, '上一页'),
+                h('span', { className: 'wr-meta' }, `第 ${result.page} / ${result.pages} 页`),
+                h(Button, { disabled: result.page === result.pages, onClick: () => changePage(result.page + 1) }, '下一页')) : null,
+              path === savedSearch && feedback ? h(Notice, { error: feedback.error }, feedback.text) : null))
+            : h('div', { className: 'wr-card-body wr-row' },
+              h('p', { className: 'wr-muted' }, result.query ? '这个范围没有找到匹配记录。' : '这个范围还没有工作记录。'),
+              result.scope !== 'all' && result.query ? h(Button, { onClick: () => filter({ scope: 'all' }) }, '搜索不限时间') : null))
+          : null)
+    }
+
     function ChatView({
       root, date, threadId, journal, notes, threads, resource, options, settings, job, tag, run,
-      initialImages, newConversation, chooseConversation, chooseDate, showNotes,
+      initialImages = [], newConversation, chooseConversation, chooseDate, afterDelete, review = false, today = date,
     }) {
-      const draftScope = threadId === 'legacy' ? [root, date] : [root, threadId, date]
+      const draftScope = review ? [root, threadId] : threadId === 'legacy' ? [root, date] : [root, threadId, date]
       const key = `${NS}:chat-draft:${JSON.stringify(draftScope)}`
       const [prompt, setPrompt] = useState(() => pref(key) || (initialImages.length ? IMAGE_DRAFT : ''))
       const [memory, setMemory] = useState(() => pref(`${NS}:chat-memory`) !== '0')
       const [imageRefs, setImageRefs] = useState(initialImages)
-      const [recording, setRecording] = useState(false)
-      const [feedback, setFeedback] = useState(null)
+      const [referenceScope, setReferenceScope] = useState(null)
+      const { record, recording, disabled: saveDisabled, feedback } = useNoteRecorder(root, date, notes)
       const turns = resource.data?.turns ?? []
+      const reviewScope = review ? referenceScope ?? turns.at(-1)?.reviewScope ?? '' : ''
       const conversations = threads.data?.conversations ?? []
       const currentThread = conversations.find(({ id }) => id === threadId)
-      const images = attachmentsIn(journal.text).filter((item) => item.image)
+      const images = review ? [] : attachmentsIn(journal.text).filter((item) => item.image)
       const selected = images.filter((item) => imageRefs.includes(item.ref))
+      const sendDisabled = !!job?.busy || !threadId || (review ? !resource.data : !journal.ready)
       const scroll = useRef(null)
       const request = useRef(null)
 
@@ -1296,16 +1607,26 @@ window.__ModuleLoader__.load({
       }
 
       function send(text = prompt) {
-        if (!text.trim() || job?.busy || !journal.ready || !threadId) return
+        if (!text.trim() || sendDisabled) return
         const imagePaths = selected.map((item) => item.ref)
-        const inputs = JSON.stringify([text, memory, imagePaths, settings.route])
+        const chatDate = review ? today : date
+        const inputs = JSON.stringify([text, memory, imagePaths, settings.route, reviewScope, chatDate])
         if (request.current?.inputs !== inputs) request.current = { inputs, id: crypto.randomUUID() }
         const id = request.current.id
         const submitted = prompt
         run(tag, 'AI 正在回复…',
-          () => post('/chat/send', {
-            root, date, id, conversation: threadId, prompt: text, memory, images: imagePaths, ...settings.route,
-          }),
+          async () => {
+            try {
+              return await post(review ? '/review/send' : '/chat/send', {
+                root, date: chatDate, id, conversation: threadId, prompt: text,
+                memory: !review && memory, images: imagePaths, ...settings.route,
+                ...(review ? { reviewScope } : {}),
+              })
+            } catch (error) {
+              if (review && error.status === 404) throw new Error('请重新启用周报插件，再继续复盘。')
+              throw error
+            }
+          },
           () => {
             request.current = null
             if (text === submitted && (pref(key) === submitted || !pref(key))) {
@@ -1314,102 +1635,106 @@ window.__ModuleLoader__.load({
             }
             resource.reload()
             threads.reload()
-          })
+          },
+          { flushNotes: !review })
       }
 
-      async function record(load) {
-        if (recording || !notes.ready || notes.status === 'conflict') return
-        setRecording(true)
-        setFeedback(null)
-        try {
-          const text = (await load()).trim()
-          if (!text) throw new Error('这段对话还没有可保存的内容')
-          if (notes.text.includes(text)) {
-            setFeedback({ text: '这段内容已在当天的整理记录中。' })
-            return
-          }
-          const content = [notes.text.trimEnd(), text].filter(Boolean).join('\n\n')
-          const requestBody = JSON.stringify({ root, date, content, expected: '0'.repeat(64) })
-          if (new TextEncoder().encode(requestBody).byteLength > 1024 * 1024) {
-            throw new Error('当天的整理记录已接近 1 MB。可以挑选需要保留的回复再保存。')
-          }
-          if (!notes.append(text)) throw new Error('请切回要保存的日期后重试')
-          if (await notes.flush()) setFeedback({ text: `已存入 ${shortDate(date)} 的整理记录。` })
-        } catch (error) {
-          setFeedback({ text: error.message, error: true })
-        } finally {
-          setRecording(false)
-        }
-      }
+      const picker = h(Field, { label: review ? '选择复盘对话' : '选择对话' },
+        h('select', { className: 'wr-select', value: threadId, onChange: (event) => chooseConversation(event.target.value) },
+          currentThread ? null : h('option', { value: threadId }, review ? '当前新复盘' : '当前新对话'),
+          conversations.map((item) => h('option', { key: item.id, value: item.id }, `${item.lastDate} · ${item.title}`))))
 
       return h('div', { className: 'wr-stack' },
-        h('div', { className: 'wr-period' },
-          h('h2', null, 'AI 对话'),
-          h(Button, { onClick: showNotes }, '查看当天整理记录')),
-        h('div', { className: 'wr-card wr-card-body wr-chat-controls' },
-          h(Field, { label: '选择对话' },
-            h('select', { className: 'wr-select', value: threadId, onChange: (event) => chooseConversation(event.target.value) },
-              currentThread ? null : h('option', { value: threadId }, '当前新对话'),
-              conversations.map((item) => h('option', { key: item.id, value: item.id }, `${item.lastDate} · ${item.title}`)))),
-          h(Field, { label: '记入日期' }, h('input', {
+        h('div', { className: 'wr-card wr-card-body wr-chat-controls' }, picker,
+          review ? h(Field, { label: '参考记录（可选）' },
+            h('select', { className: 'wr-select', value: reviewScope, onChange: (event) => setReferenceScope(event.target.value) },
+              h('option', { value: '' }, '仅当前对话'),
+              Object.entries(taskScopes).filter(([scope]) => scope !== 'all')
+                .map(([scope, label]) => h('option', { key: scope, value: scope }, `${label}记录`))))
+          : h(Field, { label: '记入日期' }, h('input', {
             className: 'wr-field-input', type: 'date', value: date, onChange: (event) => {
               if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) chooseDate(event.target.value)
             },
           })),
-          h(Button, { onClick: newConversation }, '新对话')),
+          h(Button, { onClick: newConversation }, review ? '新复盘' : '新对话')),
         h('details', { className: 'wr-card wr-settings', open: initialImages.length ? true : undefined },
-          h('summary', null, '模型与参考记录'),
+          h('summary', null, review ? '复盘模型' : '模型与参考记录'),
           h(ModelField, { options, settings, vision: selected.length > 0 }),
-          h('label', { className: 'wr-toggle' }, h('input', {
-            type: 'checkbox', checked: memory, onChange: (event) => {
-              setMemory(event.target.checked)
-              remember(`${NS}:chat-memory`, event.target.checked ? '1' : '0')
-            },
-          }), '参考工作区的近期日志和报告'),
-          h('p', { className: 'wr-muted' }, memory
-            ? '会参考当天的日志、整理记录、近期工作记录和这段对话。'
-            : '会参考当天的日志、整理记录和这段对话。')),
+          !review ? h(React.Fragment, null,
+            h('label', { className: 'wr-toggle' }, h('input', {
+              type: 'checkbox', checked: memory, onChange: (event) => {
+                setMemory(event.target.checked)
+                remember(`${NS}:chat-memory`, event.target.checked ? '1' : '0')
+              },
+            }), '参考工作区的近期日志和报告'),
+            h('p', { className: 'wr-muted' }, memory
+              ? '会参考当天的日志、整理记录、近期工作记录和这段对话。'
+              : '会参考当天的日志、整理记录和这段对话。')) : null),
         resource.error || threads.error ? h(Notice, { error: true }, resource.error || threads.error) : null,
-        h(JournalError, { journal }),
+        !review ? h(JournalError, { journal }) : null,
         h(JournalError, { journal: notes }),
         h(JobNotice, { job, tag }),
-        h('section', { className: 'wr-card', 'aria-label': '当前 AI 对话' },
+        h('section', { className: 'wr-card', 'aria-label': review ? '当前复盘对话' : '当前 AI 对话' },
           h('div', { className: 'wr-card-head' },
             h('div', { className: 'wr-card-title' },
-              h('h3', null, currentThread?.title ?? '当前对话'),
+              h('h3', null, currentThread?.title ?? (review ? '复盘对话' : '当前对话')),
               resource.data?.total > turns.length ? h('span', { className: 'wr-meta' },
-                `显示最近 ${turns.length} / ${resource.data.total} 轮`) : null),
-            turns.length ? h(Button, {
-              disabled: !!job?.busy || recording || !notes.ready || notes.status === 'conflict',
-              onClick: () => record(async () => (await api(query('/chat/transcript', { root, id: threadId }))).content),
-            }, '存整段对话') : null),
+                `显示最近 ${turns.length} / ${resource.data.total} 轮`) : null,
+              review && turns.length ? h('span', { className: 'wr-meta' }, `保存到 ${shortDate(date)} 的整理记录`) : null),
+            h('div', { className: 'wr-row' },
+              turns.length ? h(Button, {
+                disabled: !!job?.busy || saveDisabled,
+                onClick: () => record(async () => (await api(query('/chat/transcript', { root, id: threadId }))).content),
+              }, '存整段对话') : null,
+              threadId && (!review || turns.length) ? h(ConversationMenu, {
+                root, id: threadId, date, name: currentThread?.title, route: settings.route, hasTurns: !!turns.length,
+                canDelete: !recording && !(job?.busy && job.tag === tag),
+                updated(mode) {
+                  threads.reload()
+                  if (mode === 'delete') {
+                    remember(key, '')
+                    afterDelete(threadId)
+                  }
+                },
+              }) : null)),
           h('div', { className: 'wr-card-body wr-chat-scroll', ref: scroll, role: 'log', 'aria-live': 'polite' },
             !resource.data ? h('p', { className: 'wr-muted' }, resource.error ? '暂时无法读取这段对话。' : '正在读取对话…')
-              : !turns.length ? h('p', { className: 'wr-muted' }, '可以聊聊今天想记的事，或者让 AI 读图、整理已写下的内容。')
+              : !turns.length ? h('p', { className: 'wr-muted' }, review
+                ? '想复盘什么？可以说说实际发生了什么、哪一步卡住了，或你最想弄清楚的问题。'
+                : '可以聊聊今天想记的事，或者让 AI 读图、整理已写下的内容。')
                 : turns.map((turn) => {
                   const written = notes.text.includes(turn.reply.trim())
                   const pending = ['pending', 'saving', 'error', 'conflict'].includes(notes.status)
+                  const reference = turn.task?.range ? taskRangeText(turn.task.range) : ''
+                  const caption = [turn.date, reference, turn.imageCount ? `${turn.imageCount} 张图片` : ''].filter(Boolean).join(' · ')
+                  const archiveTitle = turn.reviewThread || turn.task?.type === 'review' ? '工作复盘' : '任务查找'
                   return h('article', { key: turn.id, className: 'wr-turn' },
                     h('div', { className: 'wr-chat-user' },
-                      h('span', { className: 'wr-meta wr-chat-label' }, `${turn.date}${turn.imageCount ? ` · ${turn.imageCount} 张图片` : ''}`), turn.prompt),
+                      h('span', { className: 'wr-meta wr-chat-label' }, caption), turn.prompt),
                     h('div', { className: 'wr-chat-reply' },
-                      h('span', { className: 'wr-meta wr-chat-label', title: `${turn.provider} · ${turn.model}` }, 'AI'),
-                      h(Markdown, { root, source: turn.reply, evidence: true }),
+                      h('span', {
+                        className: 'wr-meta wr-chat-label',
+                        title: turn.model ? `${turn.provider} · ${turn.model}` : undefined,
+                      }, turn.task && !turn.model ? '查找结果' : 'AI'),
+                      h(ReportedMarkdown, { root, source: turn.reply }),
                       h(Button, {
-                        variant: 'quiet', disabled: !notes.ready || notes.status === 'conflict' || recording || written,
-                        onClick: () => record(() => turn.reply),
+                        variant: 'quiet', disabled: saveDisabled || written,
+                        onClick: () => record(() => turn.reviewThread || reference
+                          ? archiveTaskNote(`## ${archiveTitle}${reference ? ` · ${reference}` : ''}\n\n${turn.reply}`)
+                          : turn.reply),
                       }, written ? pending ? '等待保存' : '已存入整理记录' : '存入整理记录')))
                 })),
           h('form', { className: 'wr-chat-compose', onSubmit: (event) => { event.preventDefault(); send() } },
             feedback ? h(Notice, { error: feedback.error }, feedback.text) : null,
             h('textarea', {
-              className: 'wr-textarea', 'aria-label': '对话内容', value: prompt, maxLength: 12000,
-              onChange: (event) => change(event.target.value), placeholder: '告诉 AI 你想聊什么、想记什么，或想从图片里提取什么。',
+              className: 'wr-textarea', 'aria-label': review ? '复盘内容' : '对话内容', value: prompt, maxLength: 12000,
+              onChange: (event) => change(event.target.value), placeholder: review
+                ? '例如，项目按时上线了，但返工了好几次。我想聊聊原因。'
+                : '聊聊要记录的内容，或者问「我以前做过哪些任务？」',
               onKeyDown: (event) => {
-                if ((event.ctrlKey || event.metaKey) && event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  send()
-                }
+                if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+                event.preventDefault()
+                if (!event.repeat) send()
               },
             }),
             images.length ? h('div', { className: 'wr-chat-images', role: 'group', 'aria-label': '发送当天日志中的图片' },
@@ -1420,13 +1745,13 @@ window.__ModuleLoader__.load({
                   onChange: (event) => toggleImage(item.ref, event.target.checked) }),
                 item.name))) : null,
             h('div', { className: 'wr-row' },
-              h(Button, {
+              !review ? h(Button, {
                 disabled: !!job?.busy || !journal.ready || !threadId || !(journal.text.trim() || notes.text.trim()),
                 onClick: () => send(AI_DRAFT),
-              }, '整理当天日志'),
-              h('span', { className: 'wr-meta wr-fill' }, 'Ctrl + Enter 发送'),
+              }, '整理当天日志') : null,
+              h('span', { className: 'wr-meta wr-fill' }, '回车发送 · Shift + 回车换行'),
               h(Button, {
-                type: 'submit', variant: 'primary', disabled: !!job?.busy || !journal.ready || !threadId || !prompt.trim(),
+                type: 'submit', variant: 'primary', disabled: sendDisabled || !prompt.trim(),
               }, '发送')))))
     }
 
@@ -1444,6 +1769,7 @@ window.__ModuleLoader__.load({
       const resource = useResource(query('/evidence', { root, ref: source.ref }))
       const item = resource.data
       const attachment = attachmentPath.test(source.ref)
+      const hasHistory = !attachment && !source.ref.endsWith(' 目标.json')
       useEffect(() => {
         const dialog = modal.current
         dialog.showModal()
@@ -1462,7 +1788,8 @@ window.__ModuleLoader__.load({
       } else if (item.current) {
         body = h(ReportedMarkdown, { source: item.content, root })
       } else {
-        body = h('p', { className: 'wr-muted' }, '当前文件没有正文。可在历史记录中查看已有备份。')
+        body = h('p', { className: 'wr-muted' }, hasHistory
+          ? '当前文件没有正文。可在历史记录中查看已有备份。' : '这个月没有已保存的目标。')
       }
 
       return h('dialog', {
@@ -1476,7 +1803,7 @@ window.__ModuleLoader__.load({
           attachment && item ? h('a', {
             className: 'wr-btn', href: attachmentUrl(root, item.ref, item.name), download: item.name,
           }, '下载原件') : null,
-          !attachment ? h(Button, { onClick: () => openHistory(source.ref) }, '查看历史版本') : null,
+          hasHistory ? h(Button, { onClick: () => openHistory(source.ref) }, '查看历史版本') : null,
           h(Button, { variant: 'quiet', onClick: close }, '关闭'))),
       h('div', { className: 'wr-card-body' }, body))
     }
@@ -1647,6 +1974,9 @@ window.__ModuleLoader__.load({
       const [month, setMonth] = useState(today.slice(0, 7))
       const [view, setView] = useState('daily')
       const [monthMode, setMonthMode] = useState('summary')
+      const [chatMode, setChatMode] = useState('chat')
+      const [taskFilters, setTaskFilters] = useState(emptyTaskFilters)
+      const [reviewSelection, setReviewSelection] = useState(null)
       const [imageIntent, setImageIntent] = useState([])
       const [threadId, setThreadId] = useState('')
       const [modelChoice, setModelChoice] = useState(() => pref(MODEL_KEY))
@@ -1661,6 +1991,7 @@ window.__ModuleLoader__.load({
       const uploadRunning = useRef(false)
       const moveRunning = useRef(false)
       const focusNotes = useRef(false)
+      const activeThread = useRef(null)
       const boot = useResource('/bootstrap')
       const options = useResource(root ? query('/options', { root }) : '')
       const start = mondayOf(date)
@@ -1668,6 +1999,18 @@ window.__ModuleLoader__.load({
       const monthly = useResource(root && view === 'monthly' ? query('/month', { root, month }) : '')
       const threads = useResource(root && view === 'chat' ? query('/chat/threads', { root }) : '')
       const conversation = useResource(root && view === 'chat' && threadId ? query('/chat/thread', { root, id: threadId }) : '')
+      const allConversations = threads.data?.conversations ?? []
+      const reviewConversations = allConversations.filter((item) => item.reviewThread)
+      const reviewPreference = `${NS}:selected-review:${root}`
+      const previousReview = pref(reviewPreference)
+      const unfinishedReview = previousReview && pref(`${NS}:chat-draft:${JSON.stringify([root, previousReview])}`)
+      const reviewId = reviewSelection?.root === root ? reviewSelection.id
+        : reviewConversations.find((item) => item.id === previousReview)?.id
+          || (unfinishedReview ? previousReview : reviewConversations[0]?.id ?? '')
+      const reviewView = view === 'chat' && chatMode === 'review' && !history
+      const review = useResource(root && reviewView && reviewId
+        ? query('/chat/thread', { root, id: reviewId }) : '')
+      activeThread.current = { root, threadId, reviewId }
       const journal = useJournal(root, date, week.reload)
       const aiNotes = useJournal(root, date, week.reload, true)
 
@@ -1682,6 +2025,10 @@ window.__ModuleLoader__.load({
         const stored = pref(ROOT_KEY)
         setRoot(items.find((item) => item.path === stored)?.path ?? items[0]?.path ?? '')
       }, [boot.data, root])
+
+      useEffect(() => {
+        if (reviewView && threads.data && !reviewId) selectReview(crypto.randomUUID())
+      }, [reviewView, threads.data, reviewId, root])
 
       const offered = options.data?.groups ?? []
       const selectedRoute = routeFromValue(modelChoice)
@@ -1748,6 +2095,7 @@ window.__ModuleLoader__.load({
             selectThread(previous || (legacyDraft ? 'legacy' : crypto.randomUUID()))
           }
           setImageIntent(images.slice(0, 4).map((image) => image.ref))
+          setChatMode('chat')
           setView('chat')
         })
       }
@@ -1759,10 +2107,27 @@ window.__ModuleLoader__.load({
         })
       }
 
+      function afterDelete(removedId) {
+        if (activeThread.current.root !== root || activeThread.current.threadId !== removedId) return
+        selectThread(crypto.randomUUID())
+        setImageIntent([])
+      }
+
       function changeDate(next) {
         setDate(next)
         setUpload(null)
         setImageIntent([])
+      }
+
+      function selectReview(id) {
+        setReviewSelection({ root, id })
+        remember(reviewPreference, id)
+      }
+
+      function afterDeleteReview(removedId) {
+        if (activeThread.current.root !== root || activeThread.current.reviewId !== removedId) return
+        const next = reviewConversations.find((item) => item.id !== removedId)?.id ?? crypto.randomUUID()
+        selectReview(next)
       }
 
       function chooseConversation(id) {
@@ -1802,13 +2167,15 @@ window.__ModuleLoader__.load({
         if (name === `${date} AI 整理.md`) aiNotes.retry()
       }
 
-      async function run(tag, label, work, done) {
+      async function run(tag, label, work, done, { flushNotes = true } = {}) {
         if (jobRunning.current || uploadRunning.current) return
         jobRunning.current = true
         setJob({ tag, label, busy: true, error: '' })
         try {
-          const [journalSaved, notesSaved] = await Promise.all([journal.flush(), aiNotes.flush()])
-          if (!journalSaved || !notesSaved) throw new Error('请先保存当天的原始日志和 AI 整理记录，再继续。')
+          if (flushNotes) {
+            const [journalSaved, notesSaved] = await Promise.all([journal.flush(), aiNotes.flush()])
+            if (!journalSaved || !notesSaved) throw new Error('请先保存当天的原始日志和 AI 整理记录，再继续。')
+          }
           done(await work())
           setJob(null)
         } catch (error) {
@@ -1852,7 +2219,12 @@ window.__ModuleLoader__.load({
         ? `${title}（${path.split(/[\\/]/).filter(Boolean).at(-2) ?? path}）` : title
       const dateKey = JSON.stringify([root, date])
       const period = view === 'monthly' ? month : view === 'weekly' ? start : date
-      const tag = JSON.stringify([root, view, period, view === 'chat' ? threadId : ''])
+      const chatTag = JSON.stringify([root, 'chat', date, threadId])
+      const reviewTag = JSON.stringify([root, 'review', reviewId])
+      let tag = JSON.stringify([root, view, period, ''])
+      if (view === 'chat' && chatMode === 'chat') tag = chatTag
+      if (view === 'chat' && chatMode === 'review') tag = reviewTag
+      const localJob = !history && job?.tag === tag
       const active = { root, options, settings, job, tag, run }
       const uploading = !!upload?.busy
       const nav = [['daily', '每日日志'], ['chat', 'AI 对话'], ['weekly', '周报'], ['monthly', '月报与目标']]
@@ -1872,11 +2244,30 @@ window.__ModuleLoader__.load({
           openWeek: (day) => move(() => { changeDate(day); setView('weekly') }),
         })
       } else if (view === 'chat') {
-        content = h(ChatView, {
-          ...active, key: JSON.stringify([root, date, threadId]), date, threadId, journal, notes: aiNotes, threads,
-          resource: conversation, initialImages: imageIntent, newConversation, chooseConversation, showNotes,
-          chooseDate: (next) => move(() => changeDate(next)),
-        })
+        content = h('div', { className: 'wr-stack' },
+          h('div', { className: 'wr-period' },
+            h(Segments, {
+              value: chatMode, items: [['chat', '对话'], ['tasks', '查任务'], ['review', '复盘']],
+              onChange: setChatMode, label: 'AI 对话操作',
+            }),
+            chatMode === 'chat' ? h(Button, { onClick: showNotes }, '查看当天整理记录') : null),
+          h('div', { hidden: chatMode !== 'chat' }, h(ChatView, {
+            ...active, tag: chatTag, key: JSON.stringify([root, date, threadId]), date, threadId, journal, notes: aiNotes,
+            threads: { ...threads, data: { conversations: allConversations.filter((item) => !item.reviewThread) } },
+            resource: conversation, initialImages: imageIntent, newConversation, chooseConversation, afterDelete,
+            chooseDate: (next) => move(() => changeDate(next)),
+          })),
+          h('div', { hidden: chatMode !== 'tasks' }, h(TaskLookup, {
+            root, key: root, date, today, notes: aiNotes, visible: chatMode === 'tasks',
+            filters: taskFilters, setFilters: setTaskFilters,
+          })),
+          h('div', { hidden: chatMode !== 'review' }, h(ChatView, {
+            ...active, review: true, tag: reviewTag, key: JSON.stringify([root, reviewId]), date, today,
+            threadId: reviewId, notes: aiNotes, resource: review,
+            threads: { ...threads, data: { conversations: reviewConversations } },
+            newConversation: () => selectReview(crypto.randomUUID()),
+            chooseConversation: selectReview, afterDelete: afterDeleteReview,
+          })))
       } else {
         content = h('div', { className: 'wr-stack' },
           h(WeekPeriod, {
@@ -1915,6 +2306,7 @@ window.__ModuleLoader__.load({
                     move(() => {
                       remember(ROOT_KEY, selected)
                       setRoot(selected)
+                      setTaskFilters(emptyTaskFilters)
                       setUpload(null)
                       setImageIntent([])
                       const previous = pref(`${NS}:selected-chat:${selected}`)
@@ -1931,7 +2323,7 @@ window.__ModuleLoader__.load({
               type: 'button', key: id, disabled: moving || uploading, 'aria-current': !history && view === id ? 'page' : undefined,
               onClick: () => chooseView(id),
             }, title))),
-            job?.busy && (history || job.tag !== tag) ? h(Notice, null, job.label) : null,
+            job?.busy && !localJob ? h(Notice, null, job.label) : null,
             content),
           evidence ? h(EvidencePreview, { root, source: evidence, close: () => setEvidence(null), openHistory }) : null))
     }

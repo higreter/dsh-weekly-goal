@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 
 export const IMAGE_LIMIT = 8 * 1024 * 1024
@@ -328,7 +328,7 @@ export function withEvidence(text, sources) {
 export async function sourceContext(folder, documents, budget = 36_000) {
   const share = Math.floor(budget / Math.max(documents.length, 1))
   const parts = await Promise.all(documents.map(async ({ name, text, label }) => {
-    const sources = documentInfo(name) ? [{ ref: name, name }] : []
+    const sources = documentInfo(name) || goalFileInfo(name) ? [{ ref: name, name }] : []
     const attachments = attachmentLinks(text).filter((item) => !item.image)
     const fileBudget = attachments.length ? Math.floor(share * 0.45) : 0
     const head = [
@@ -372,6 +372,18 @@ export async function readGoals(folder, month) {
   return { name, version: versionOf(raw), goals: raw ? normalizeGoals(JSON.parse(raw)) : [] }
 }
 
+export function goalFileInfo(name) {
+  const match = typeof name === 'string' && /^(\d{4}-(?:0[1-9]|1[0-2])) 目标\.json$/.exec(name)
+  if (!match || match[1].startsWith('0000')) return null
+  const dates = monthDates(match[1])
+  return { name, kind: 'goals', month: match[1], start: dates[0], end: dates.at(-1) }
+}
+
+export function goalMarkdown(goals) {
+  return goals.map(({ title, criterion }) =>
+    `- ${title}${criterion ? `（验收标准：${criterion}）` : ''}`).join('\n')
+}
+
 export function normalizeGoals(goals) {
   if (!Array.isArray(goals) || goals.length > 30) throw new Error('每月最多可保存 30 个目标')
   return goals.map((goal, index) => {
@@ -387,6 +399,8 @@ export function normalizeGoals(goals) {
 const CHAT_ID = /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/.source
 const CHAT_ID_PATTERN = new RegExp(`^${CHAT_ID}$`)
 const TURN_NAME = new RegExp(`^\\d{13}-(?:(${CHAT_ID})-)?${CHAT_ID}\\.json$`)
+const TITLE_NAME = new RegExp(`^(legacy|${CHAT_ID})\\.title\\.json$`)
+export const CHAT_TITLE_LIMIT = 60
 
 export function chatId(value) {
   if (value === 'legacy' || (typeof value === 'string' && CHAT_ID_PATTERN.test(value))) return value
@@ -401,41 +415,134 @@ export function filesInConversation(files, id) {
   return files.filter((file) => conversationOf(file) === id)
 }
 
-export async function chatFiles(folder) {
-  const directory = join(folder, '对话')
-  const files = await readdir(directory).catch((error) => {
+function namesIn(directory) {
+  return readdir(directory).catch((error) => {
     if (error.code === 'ENOENT') return []
     throw error
   })
-  return files.filter((name) => TURN_NAME.test(name)).sort()
+}
+
+function archivedConversations(directory) {
+  return namesIn(join(directory, '.trash')).then((names) => new Set(names))
+}
+
+export async function ensureConversationActive(folder, id) {
+  const target = fileIn(join(folder, '对话', '.trash'), chatId(id))
+  const archived = await lstat(target).catch((error) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  if (archived) throw Object.assign(new Error('这段对话已删除'), { status: 410 })
+}
+
+export async function chatFiles(folder) {
+  const directory = join(folder, '对话')
+  const [names, removed] = await Promise.all([namesIn(directory), archivedConversations(directory)])
+  return names.filter((name) => TURN_NAME.test(name) && !removed.has(conversationOf(name))).sort()
 }
 
 export async function readTurns(folder, files) {
-  return Promise.all(files.map(async (name) => JSON.parse(await readEntry(join(folder, '对话'), name))))
+  const turns = await Promise.all(files.map(async (name) => {
+    const raw = await readEntry(join(folder, '对话'), name)
+    return raw ? JSON.parse(raw) : null
+  }))
+  return turns.filter(Boolean)
+}
+
+function defaultConversationTitle(id, opening) {
+  if (id === 'legacy') return '以往对话'
+  if (opening?.reviewThread && opening.task && !opening.reviewScope) {
+    const { query, range } = opening.task
+    const characters = Array.from(query)
+    const subject = characters.length ? `「${characters.slice(0, 24).join('')}${characters.length > 24 ? '…' : ''}」` : ''
+    return `${range?.label ?? ''}${subject}复盘`
+  }
+  const sentence = (opening?.prompt ?? '').split(/[\n。！？]/u, 1)[0].replace(/\s+/g, ' ').trim()
+  const characters = Array.from(sentence)
+  return `${characters.slice(0, 32).join('')}${characters.length > 32 ? '…' : ''}` || '对话'
+}
+
+export function renameConversation(folder, { id: param, title, date }) {
+  const id = chatId(param)
+  const value = typeof title === 'string' ? title.replace(/\s+/gu, ' ').trim() : ''
+  if (!value || value.length > CHAT_TITLE_LIMIT) {
+    throw Object.assign(new Error(`对话名称应为 1 至 ${CHAT_TITLE_LIMIT} 个字符`), { status: 400 })
+  }
+  dayFileName(date)
+  const directory = join(folder, '对话')
+  return serialize(directory, async () => {
+    await ensureConversationActive(folder, id)
+    const metadata = { title: value, date, updatedAt: new Date().toISOString() }
+    await atomicWrite(fileIn(directory, `${id}.title.json`), `${JSON.stringify(metadata, null, 2)}\n`)
+    return { id, title: value }
+  })
 }
 
 export async function listConversations(folder) {
-  const files = await chatFiles(folder)
+  const directory = join(folder, '对话')
+  const [names, removed] = await Promise.all([namesIn(directory), archivedConversations(directory)])
   const groups = new Map()
-  for (const file of files) {
-    const id = conversationOf(file)
-    const group = groups.get(id)
-    if (group) group.last = file
-    else groups.set(id, { id, first: file, last: file })
+  for (const file of names.sort()) {
+    const titleMatch = TITLE_NAME.exec(file)
+    if (!titleMatch && !TURN_NAME.test(file)) continue
+    const id = titleMatch?.[1] ?? conversationOf(file)
+    if (removed.has(id)) continue
+    const group = groups.get(id) ?? { id, turns: [] }
+    if (titleMatch) group.titleFile = file
+    else group.turns.push(file)
+    groups.set(id, group)
   }
-  const ordered = [...groups.values()].sort((a, b) => b.last.localeCompare(a.last))
+  const entries = [...groups.values()]
   const conversations = []
-  for (let start = 0; start < ordered.length; start += 16) {
-    const batch = await Promise.all(ordered.slice(start, start + 16).map(async ({ id, first, last }) => {
-      const [opening, latest = opening] = await readTurns(folder, first === last ? [first] : [first, last])
-      const sentence = opening.prompt.split(/[\n。！？]/u, 1)[0].replace(/\s+/g, ' ').trim()
-      const characters = Array.from(sentence)
-      const title = id === 'legacy' ? '以往对话' : `${characters.slice(0, 32).join('')}${characters.length > 32 ? '…' : ''}`
-      return { id, title: title || '对话', lastDate: latest.date }
+  for (let start = 0; start < entries.length; start += 16) {
+    const batch = await Promise.all(entries.slice(start, start + 16).map(async ({ id, turns, titleFile }) => {
+      const samples = turns.length > 1 ? [turns[0], turns.at(-1)] : turns
+      const [raw, history] = await Promise.all([
+        titleFile ? readEntry(directory, titleFile) : '',
+        readTurns(folder, samples),
+      ])
+      const metadata = raw ? JSON.parse(raw) : null
+      if (!metadata && history.length === 0) return null
+      return {
+        id,
+        title: metadata?.title ?? defaultConversationTitle(id, history[0]),
+        lastDate: history.at(-1)?.date ?? metadata?.date,
+        updatedAt: history.at(-1)?.createdAt ?? metadata?.updatedAt ?? '',
+        ...(history[0]?.reviewThread ? { reviewThread: true } : {}),
+      }
     }))
-    conversations.push(...batch)
+    conversations.push(...batch.filter(Boolean))
   }
-  return conversations
+  return conversations.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export function recycleConversation(folder, param) {
+  const id = chatId(param)
+  const directory = join(folder, '对话')
+  const trash = join(directory, '.trash')
+  const target = fileIn(trash, id)
+  return serialize(directory, async () => {
+    const titleFile = `${id}.title.json`
+    const files = (await namesIn(directory)).filter((name) =>
+      name === titleFile || (TURN_NAME.test(name) && conversationOf(name) === id))
+    if (!(await archivedConversations(directory)).has(id)) {
+      const staging = fileIn(trash, `.pending-${randomUUID()}`)
+      await mkdir(staging, { recursive: true })
+      try {
+        for (const name of files) await copyFile(fileIn(directory, name), fileIn(staging, name))
+        // Publish the entire recycle copy before hiding or removing any live turn.
+        await rename(staging, target)
+      } catch (error) {
+        for (const name of files) await rm(fileIn(staging, name), { force: true }).catch(() => {})
+        await rmdir(staging).catch(() => {})
+        throw error
+      }
+    }
+    // The recycle directory is the deletion marker. Locked originals stay hidden,
+    // and a retry can finish removing them after the lock clears.
+    for (const name of files) await rm(fileIn(directory, name), { force: true }).catch(() => {})
+    return { id }
+  })
 }
 
 export function saveTurn(folder, turn) {
