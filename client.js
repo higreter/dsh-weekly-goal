@@ -6,8 +6,8 @@
  * write goes through the package's own host routes (see index.js).
  *
  * Registered slots:
- *   sidebar.panellist  id "weekly-goal" — the sidebar icon
- *   main               key "weekly-goal" — the panel the icon opens
+ *   sidebar.panellist  id "weekly-report" — the sidebar icon
+ *   main               key "weekly-report" — the panel the icon opens
  */
 window.__ModuleLoader__.load({
   id: 'dsh-weekly-goal',
@@ -16,7 +16,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const NS = 'dsh-weekly-goal'
-    const PANEL_ID = 'weekly-goal'
+    const PANEL_ID = 'weekly-report'
     const API = '/plugins/dsh-weekly-goal'
     const ROOT_KEY = 'dsh-weekly-goal:root'
     const MODEL_KEY = 'dsh-weekly-goal:model'

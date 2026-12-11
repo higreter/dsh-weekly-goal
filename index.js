@@ -20,6 +20,7 @@ import {
 } from './storage.js'
 import { evidenceDocument, historyDocument, historyIndex, historyVersion, restoreHistoryVersion } from './history.js'
 import { archiveTaskNote, searchTasks, taskEvidence, taskQuestion } from './tasks.js'
+import { mountGoPanel } from './go-panel.js'
 
 /** Route prefix owned by this package. */
 const PREFIX = '/plugins/dsh-weekly-goal'
@@ -952,7 +953,7 @@ function registerTools(ctx) {
       ctx.tools.register({
         name: 'weekly_report_summarize',
         description:
-          'Summarize one week of the weekly-goal notebook and store the result. '
+          'Summarize one week of the weekly-report notebook and store the result. '
           + 'Reads every daily entry under `<workspace>/周报/YYYY-MM-DD.md` for the week containing the given date '
           + '(default: the current week), asks a model to fold them into one weekly report, '
           + 'and writes `<workspace>/周报/<year>-W<week> 总结.md`. '
@@ -1022,69 +1023,19 @@ function registerTools(ctx) {
 }
 
 /** Register every route on its own effect so teardown unregisters all of them. */
-function registerRoutes(ctx, rootCtx) {
-  const route = (path, handler) => {
-    ctx.effect(
-      () =>
-        ctx.webServer.register({
-          kind: 'exact',
-          path,
-          handler: async (req, res) => {
-            if (!loopbackOrigin(req)) {
-              json(res, 403, { ok: false, error: 'forbidden' })
-              return
-            }
-            try {
-              const result = await handler(req)
-              if (result.attachment) {
-                const { mime, bytes, image, extension } = result.attachment
-                const headers = {
-                  'Content-Type': image ? mime : 'application/octet-stream',
-                  'Content-Length': bytes.length,
-                  'Cache-Control': 'private, no-store',
-                  'X-Content-Type-Options': 'nosniff',
-                }
-                if (!image) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${result.filename ?? `数据.${extension}`}`
-                res.writeHead(200, headers)
-                res.end(bytes)
-              } else {
-                json(res, result.status ?? 200, result.body)
-              }
-            } catch (error) {
-              json(res, error.status ?? 500, { ok: false, error: messageOf(error) })
-            }
-          },
-        }),
-      `dsh-weekly-goal: ${path}`,
-    )
-  }
-
-  const query = (req) => new URL(req.url ?? '/', 'http://dsh.internal').searchParams
+function panelRoutes(rootCtx) {
+  const routes = new Map()
   const ok = (body = {}) => ({ body: { ok: true, ...body } })
-  const methodNotAllowed = { status: 405, body: { ok: false, error: 'method not allowed' } }
-  const get = (path, handler) => route(`${PREFIX}${path}`, async (req) =>
-    req.method === 'GET' ? handler(query(req)) : methodNotAllowed)
-  const post = (path, handler, limit = BODY_LIMIT) => route(`${PREFIX}${path}`, async (req) => {
-    if (req.method !== 'POST') return methodNotAllowed
-    const payload = await readJsonBody(req, limit)
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-      throw Object.assign(new Error('请提供 JSON 对象'), { status: 400 })
-    }
-    return handler(payload)
-  })
+  const get = (path, handler) => routes.set(path, { method: 'GET', handler })
+  const post = (path, handler, limit = BODY_LIMIT) => routes.set(path, { method: 'POST', handler, limit })
 
   // Workspace roots the panel may offer, plus the host's default directory.
-  route(`${PREFIX}/bootstrap`, async () => ({
-    status: 200,
-    body: { ok: true, workspaces: workspaceRoots(rootCtx) },
-  }))
+  get('/bootstrap', () => ok({ workspaces: workspaceRoots(rootCtx) }))
 
   // Optional choices: the models this host can reach and the templates on offer.
   // Both are advisory — an empty list means "the default is the only option".
-  route(`${PREFIX}/options`, async (req) => {
-    if (req.method !== 'GET') return { status: 405, body: { ok: false, error: 'method not allowed' } }
-    const url = new URL(req.url ?? '/', 'http://dsh.internal')
-    const folder = folderOf(url.searchParams.get('root'))
+  get('/options', async (params) => {
+    const folder = folderOf(params.get('root'))
     let customs = []
     try {
       customs = await loadCustomTemplates(folder)
@@ -1116,10 +1067,8 @@ function registerRoutes(ctx, rootCtx) {
 
   // Which templates this workspace can offer. Cheap (filesystem only), so the
   // panel re-checks it whenever the workspace changes without rescanning models.
-  route(`${PREFIX}/templates`, async (req) => {
-    if (req.method !== 'GET') return { status: 405, body: { ok: false, error: 'method not allowed' } }
-    const url = new URL(req.url ?? '/', 'http://dsh.internal')
-    const folder = folderOf(url.searchParams.get('root'))
+  get('/templates', async (params) => {
+    const folder = folderOf(params.get('root'))
     let customs = []
     try {
       customs = await loadCustomTemplates(folder)
@@ -1132,9 +1081,7 @@ function registerRoutes(ctx, rootCtx) {
   // Author one template of this workspace. The panel's editor posts here; the
   // body is the template Markdown, so an empty body is refused rather than
   // silently creating a template that does nothing.
-  route(`${PREFIX}/template/save`, async (req) => {
-    if (req.method !== 'POST') return { status: 405, body: { ok: false, error: 'method not allowed' } }
-    const payload = await readJsonBody(req)
+  post('/template/save', async (payload) => {
     const folder = folderOf(payload?.root)
     const saved = await saveCustomTemplate(folder, payload?.name, payload?.body)
     const customs = await loadCustomTemplates(folder)
@@ -1145,11 +1092,9 @@ function registerRoutes(ctx, rootCtx) {
   })
 
   // Read one template back, so editing reopens what is on disk.
-  route(`${PREFIX}/template/get`, async (req) => {
-    if (req.method !== 'GET') return { status: 405, body: { ok: false, error: 'method not allowed' } }
-    const url = new URL(req.url ?? '/', 'http://dsh.internal')
-    const folder = folderOf(url.searchParams.get('root'))
-    const name = templateNameOf(url.searchParams.get('name'))
+  get('/template/get', async (params) => {
+    const folder = folderOf(params.get('root'))
+    const name = templateNameOf(params.get('name'))
     const text = await readFile(fileIn(templateFolder(folder), `${name}.md`), 'utf8')
     return { status: 200, body: { ok: true, name, body: text.trim() } }
   })
@@ -1161,9 +1106,7 @@ function registerRoutes(ctx, rootCtx) {
   })
 
   // Drop one template. Removing something already gone is not a failure.
-  route(`${PREFIX}/template/delete`, async (req) => {
-    if (req.method !== 'POST') return { status: 405, body: { ok: false, error: 'method not allowed' } }
-    const payload = await readJsonBody(req)
+  post('/template/delete', async (payload) => {
     const folder = folderOf(payload?.root)
     const removed = await removeCustomTemplate(folder, payload?.name)
     const customs = await loadCustomTemplates(folder)
@@ -1354,6 +1297,45 @@ function registerRoutes(ctx, rootCtx) {
     const folder = panelFolder(rootCtx, payload.root)
     return ok({ turn: await chat(rootCtx, folder, payload, true) })
   })
+  return routes
+}
+
+function registerRoutes(ctx, routes) {
+  for (const [suffix, { method, handler, limit }] of routes) {
+    const path = PREFIX + suffix
+    ctx.effect(() => ctx.webServer.register({
+      kind: 'exact',
+      path,
+      handler: async (req, res) => {
+        if (!loopbackOrigin(req)) return json(res, 403, { ok: false, error: 'forbidden' })
+        if (req.method !== method && suffix !== '/bootstrap') {
+          return json(res, 405, { ok: false, error: 'method not allowed' })
+        }
+        try {
+          const input = method === 'GET'
+            ? new URL(req.url ?? '/', 'http://dsh.internal').searchParams
+            : await readJsonBody(req, limit)
+          if (method === 'POST' && (!input || typeof input !== 'object' || Array.isArray(input))) {
+            throw Object.assign(new Error('请提供 JSON 对象'), { status: 400 })
+          }
+          const result = await handler(input)
+          if (!result.attachment) return json(res, result.status ?? 200, result.body)
+          const { mime, bytes, image, extension } = result.attachment
+          const headers = {
+            'Content-Type': image ? mime : 'application/octet-stream',
+            'Content-Length': bytes.length,
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+          }
+          if (!image) headers['Content-Disposition'] = `attachment; filename*=UTF-8''${result.filename ?? `数据.${extension}`}`
+          res.writeHead(200, headers)
+          res.end(bytes)
+        } catch (error) {
+          json(res, error.status ?? 500, { ok: false, error: messageOf(error) })
+        }
+      },
+    }), `dsh-weekly-goal: ${path}`)
+  }
 }
 
 /**
@@ -1364,10 +1346,22 @@ function registerRoutes(ctx, rootCtx) {
  * exposes the summarize tool. Either surface alone stays usable.
  */
 export function apply(ctx) {
+  const routes = panelRoutes(ctx)
   ctx.inject(['webServer'], (webCtx) => {
-    registerRoutes(webCtx, ctx)
+    registerRoutes(webCtx, routes)
   })
   ctx.inject(['tools'], (toolCtx) => {
     registerTools(toolCtx)
+  })
+  ctx.inject(['dshGo'], (nativeCtx) => {
+    mountGoPanel(nativeCtx, async (path, input = {}) => {
+      const { method, handler, limit } = routes.get(path)
+      if (Object.hasOwn(input, 'root')) panelFolder(ctx, input.root)
+      if (method === 'POST' && Buffer.byteLength(JSON.stringify(input)) > limit) {
+        throw Object.assign(new Error('请求内容已超出保存上限'), { status: 413 })
+      }
+      const result = await handler(method === 'GET' ? new URLSearchParams(input) : input)
+      return result.attachment ? result : result.body
+    }, todayString)
   })
 }

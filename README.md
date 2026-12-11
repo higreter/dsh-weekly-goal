@@ -4,6 +4,29 @@ A workspace journal for DeepSeek Harness. Record daily work and learning, turn
 the journal into weekly and monthly reports, and review the month's goals
 against the evidence you've saved.
 
+## 在 DSH Go 安装
+
+在 DSH Go 切换到本机引擎，进入「插件市场 → DSH Go 市场」，搜索
+**工作日志与周报**（`dsh-weekly-goal`），确认安装到本机。
+
+也可以在 DSH Go 的终端安装已发布的指定版本。
+
+```sh
+dsh plugin --profile web add dsh-weekly-goal@0.7.0 --registry https://registry.npmjs.org/
+```
+
+安装后，在聊天输入框旁点 **＋ → 周报**，或从功能列表打开 **工作日志**。
+升级已加载的版本时，在引擎页重启一次。
+
+使用支持原生表单的 DSH Go 版本。Android 的相册选图需要 App 和桥接都支持
+`files`。日志、整理记录、附件、对话、报告和备份写入当前引擎工作区的
+`周报/`。手机本机引擎使用手机上的工作区，可将现有 `周报/` 目录复制到
+该工作区来沿用记录。
+
+原生界面提供日志编辑和自动保存、选图和 AI 读图、独立的查任务与复盘、
+对话管理、周报和月报、模板、月度目标、原文与历史版本恢复。较长的正文分页
+编辑。完整大图和附件下载可在同一插件的 DSH Web 界面使用。
+
 ## What you get
 
 - A **周报** icon in the sidebar opens **工作日志**. The tabs open the daily
@@ -165,8 +188,8 @@ and template produced it. The agent tool accepts the same overrides as optional
   pinned, so no API key is stored here. `storage.js` handles local files,
   writes and backups, attachments, and date ranges.
 - `client.js` is the browser half. It registers two slots that work as a pair:
-  `sidebar.panellist` (id `weekly-goal`) draws the icon and `main`
-  (key `weekly-goal`) draws the panel. All data flows through the routes above
+  `sidebar.panellist` (id `weekly-report`) draws the icon and `main`
+  (key `weekly-report`) draws the panel. All data flows through the routes above
   with plain same-origin `fetch`.
 - `cordis.patch.yml` inserts the loader row; `locale/*.json` carries the display
   title and description; `icon.svg` is the sidebar artwork.

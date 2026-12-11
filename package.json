@@ -1,48 +1,32 @@
 {
   "name": "dsh-weekly-goal",
-  "version": "0.6.4",
+  "version": "0.7.0",
   "description": "Workspace journal, weekly and monthly reports, and AI-assisted goal reviews.",
   "type": "module",
-  "author": "Dashboard <yh15662632894@gmail.com>",
-  "license": "MIT",
-  "homepage": "https://github.com/higreter/dsh-weekly-goal#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/higreter/dsh-weekly-goal.git"
-  },
-  "keywords": [
-    "dsh-plugin",
-    "dsh",
-    "weekly-report",
-    "journal",
-    "goals",
-    "ai"
-  ],
-  "publishConfig": {
-    "registry": "https://registry.npmjs.org/"
-  },
   "main": "index.js",
   "icon": "./icon.svg",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
-    "./tasks": "./tasks.js",
     "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./tasks": "./tasks.js"
   },
   "files": [
     "index.js",
     "storage.js",
     "history.js",
     "tasks.js",
+    "go-panel.js",
+    "go-view.js",
     "client.js",
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "LICENSE",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {
@@ -57,7 +41,66 @@
     },
     "manifestVersion": 1
   },
+  "dshGo": {
+    "v": 1,
+    "title": {
+      "zh": "周报",
+      "en": "Journal"
+    },
+    "icon": "calendar",
+    "capabilities": [
+      "files"
+    ],
+    "contributes": {
+      "composer.tools": [
+        {
+          "id": "weekly-open",
+          "label": {
+            "zh": "周报",
+            "en": "Journal"
+          },
+          "icon": "calendar",
+          "panel": "weekly"
+        }
+      ],
+      "panels": [
+        {
+          "id": "weekly",
+          "title": {
+            "zh": "工作日志",
+            "en": "Work Journal"
+          },
+          "icon": "calendar",
+          "placement": [
+            "session.tab",
+            "features",
+            "plugin"
+          ],
+          "presentation": "page"
+        }
+      ]
+    }
+  },
   "engines": {
     "node": ">=20"
+  },
+  "license": "MIT",
+  "author": "Dashboard <yh15662632894@gmail.com>",
+  "homepage": "https://github.com/higreter/dsh-weekly-goal#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/higreter/dsh-weekly-goal.git"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "weekly-report",
+    "journal",
+    "goals",
+    "ai",
+    "dsh-go"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/"
   }
 }
