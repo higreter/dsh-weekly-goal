@@ -6,9 +6,22 @@ import {
   list, notice, pager, pagesOf, readText, row, short, sourcesOf, stack, text,
 } from './go-view.js'
 
-const EMPTY = () => ({ name: 'daily' })
-const MAIN = ['daily', 'chat', 'tasks', 'reflection', 'weekly', 'monthly', 'history']
-const SUBPAGES = ['workspaces', 'document', 'sources', 'templates', 'template', 'goal', 'models', 'threads', 'rename', 'confirm', 'history-document']
+const WORK_PANEL = 'weekly-work'
+const MODULES = {
+  daily: { title: '每日日志', subtitle: '日志、整理记录与图片', icon: 'note' },
+  chat: { title: 'AI 对话', subtitle: '对话、查任务与复盘', icon: 'chat' },
+  weekly: { title: '周报', subtitle: '生成与评价周报', icon: 'calendar' },
+  monthly: { title: '月报与目标', subtitle: '汇总周报，复盘月度目标', icon: 'goal' },
+  manage: { title: '管理', subtitle: '工作区和历史版本', icon: 'folder' },
+}
+const CHAT_MODES = [['chat', '对话'], ['tasks', '查任务'], ['reflection', '复盘']]
+const PAGE_TITLES = {
+  tasks: '查任务', reflection: '复盘', history: '历史记录', 'history-document': '历史版本',
+  workspaces: '工作区', document: '记录预览', sources: '资料来源', templates: '周报模板',
+  template: '模板详情', goal: '月度目标', models: '选择模型', threads: '历史对话',
+  'chat-settings': '对话设置', rename: '重命名对话', confirm: '确认操作',
+}
+const SUBPAGES = Object.keys(PAGE_TITLES).filter((name) => name !== 'tasks' && name !== 'reflection')
 const NOTE_KIND = (ai) => ai ? '/entry/ai' : '/entry'
 const SAVE_KIND = (ai) => ai ? '/save/ai' : '/save'
 const REFLECTION_SCOPES = [['', '仅当前对话'], ...Object.entries(TASK_SCOPES).filter(([scope]) => scope !== 'all')]
@@ -20,7 +33,7 @@ function errorText(error) {
 
 function newState(scope, today) {
   return {
-    scope, root: '', date: today, month: today.slice(0, 7), ai: false, page: EMPTY(), back: [],
+    scope, root: '', date: today, month: today.slice(0, 7), ai: false, page: { name: 'home' }, back: [],
     editors: new Map(), prompts: new Map(), threads: {}, chatTurn: 0, images: [], reflectionScope: '',
     search: { q: '', scope: 'all', page: 1 }, history: { q: '', month: '', kind: '', page: 1 },
     notice: '', model: {}, template: '', showFree: false, listeners: new Set(), data: {},
@@ -54,8 +67,8 @@ export function mountGoPanel(ctx, api, today) {
     return state
   }
   const call = (s, path, values = {}) => api(path, { root: s.root, ...values })
-  const refresh = (s) => { if (mounted) go.refresh?.(PANEL, s.scope) }
-  const redraw = () => ({ refresh: PANEL })
+  const refresh = (s) => { if (mounted) go.refresh?.(WORK_PANEL, s.scope) }
+  const redraw = () => ({ refresh: WORK_PANEL })
 
   function publish(s, message) {
     s.notice = message
@@ -68,6 +81,13 @@ export function mountGoPanel(ctx, api, today) {
     s.back.push(s.page)
     s.page = { name, ...args }
     s.notice = ''
+    return redraw()
+  }
+
+  function returnTo(s, name) {
+    const index = s.back.findLastIndex((page) => page.name === name)
+    s.page = s.back[index] ?? { name }
+    s.back = index < 0 ? [] : s.back.slice(0, index)
     return redraw()
   }
 
@@ -138,14 +158,30 @@ export function mountGoPanel(ctx, api, today) {
   const dateInput = (s, data, label = '日期', value = s.date) =>
     field(data, 'date', 'date', label, value, { onChange: action('date') })
   const openButton = (label, name, extra, primary) => button(label, 'open', { name, ...extra }, primary)
-  const nav = (label, name, selected) => button(selected ? `● ${label}` : label, 'nav', { name })
-  const pageHeader = (s) => MAIN.includes(s.page.name) ? stack(
-    buttons(nav('日志', 'daily', s.page.name === 'daily'), nav('AI 对话', 'chat', ['chat', 'tasks', 'reflection'].includes(s.page.name)),
-      nav('周报', 'weekly', s.page.name === 'weekly'), nav('月报与目标', 'monthly', s.page.name === 'monthly')),
-    buttons(openButton('切换工作区', 'workspaces'), nav('历史记录', 'history', s.page.name === 'history')),
-    ['chat', 'tasks', 'reflection'].includes(s.page.name) && buttons(
-      nav('对话', 'chat', s.page.name === 'chat'), nav('查任务', 'tasks', s.page.name === 'tasks'), nav('复盘', 'reflection', s.page.name === 'reflection')),
-  ) : buttons(button('返回', 'back'))
+  const titleOf = (name) => MODULES[name]?.title ?? PAGE_TITLES[name] ?? '工作日志'
+
+  function menu() {
+    return list(Object.entries(MODULES).map(([name, item]) => ({
+      ...row(item.title, item.subtitle, 'module', { name }), icon: item.icon,
+    })))
+  }
+
+  function pageHeader(s) {
+    const previous = s.back.at(-1)
+    return stack(
+      previous && buttons({ ...button(`‹ ${titleOf(previous.name)}`, 'back'), style: 'plain' }),
+      { ...text(titleOf(s.page.name)), style: { size: 'title', weight: 'semibold' } },
+      CHAT_MODES.some(([name]) => s.page.name === name) && choices('chat-mode', CHAT_MODES, s.page.name))
+  }
+
+  function manage(s) {
+    const workspace = s.workspaces?.find(({ path }) => path === s.root)
+    return list([
+      { ...row('工作区', workspace?.title, 'open', { name: 'workspaces' }), icon: 'workspace' },
+      { ...row('历史记录', s.root ? '查看、恢复和删除备份版本' : '请先选择工作区',
+        s.root ? 'open' : undefined, { name: 'history' }), icon: 'history' },
+    ])
+  }
 
   async function daily(s, data, caps) {
     const entry = await dayEditor(s, true)
@@ -155,13 +191,13 @@ export function mountGoPanel(ctx, api, today) {
     const canPick = caps.features?.includes('files')
     return stack(
       dateInput(s, data),
-      buttons(button('前一天', 'step-date', { amount: -1 }), button('后一天', 'step-date', { amount: 1 })),
+      choices('step-date', [['-1', '前一天'], ['1', '后一天']]),
       choices('note-kind', [['original', '原始日志'], ['ai', 'AI 整理记录']], s.ai ? 'ai' : 'original'),
-      text({ $: 'data.status' }, 'muted'),
       form('保存', 'save-day', [field(data, 'body', 'textField', s.ai ? '整理内容' : '日志正文',
         entry.pages[entry.page - 1], { multiline: true, maxLines: 8, maxLength: EDIT_SIZE,
           onChange: action('save-day', { token: entry.token, page: entry.page }) })],
       { token: entry.token, page: entry.page }),
+      text({ $: 'data.status' }, 'muted'),
       pager(entry.page, entry.pages.length, 'editor-page'),
       buttons(button('追加一页', 'editor-add'), openButton('预览', 'document', { ref: name }),
         !s.ai && canPick && button('插入图片', 'pick-image'),
@@ -219,24 +255,22 @@ export function mountGoPanel(ctx, api, today) {
     const total = week.days.reduce((sum, day) => sum + day.tasks, 0)
     const checked = week.days.reduce((sum, day) => sum + day.completed, 0)
     return stack(dateInput(s, data, '选择周内日期'),
-      buttons(button('上周', 'step-date', { amount: -7 }), button('下周', 'step-date', { amount: 7 })),
+      choices('step-date', [['-7', '上周'], ['7', '下周']]),
       text(`${week.start} 至 ${week.end} · ${week.days.filter((day) => day.hasEntry).length}/7 天有记录 · 已勾选 ${checked}/${total}`),
-      list(week.days.map((day) => row(day.date, day.hasEntry ? '有日志' : '暂无日志', 'jump-day', { date: day.date }))),
-      buttons(openButton('选择模型', 'models'), openButton('周报模板', 'templates')),
       buttons(button(week.summary ? '重新生成周报' : '生成周报', 'week-generate', undefined, true),
         week.summary && button(week.review ? '重新评价' : 'AI 评价周报', 'week-evaluate')),
       list([week.summary, week.review].filter(Boolean).map((report) =>
         row(report.name, report.stale ? '依据已更新 · 可以重新评价' : '', 'open', { name: 'document', ref: report.name })),
-      '可先添加每日日志，再生成周报。'))
+      '可先添加每日日志，再生成周报。'),
+      list([row('选择模型', '', 'open', { name: 'models' }), row('周报模板', '', 'open', { name: 'templates' })]),
+      list(week.days.map((day) => row(day.date, day.hasEntry ? '有日志' : '暂无日志', 'jump-day', { date: day.date }))))
   }
 
   async function monthly(s, data) {
     const result = await call(s, '/month', { month: s.month })
     return stack(dateInput(s, data, '选择月内日期', s.month + '-01'),
-      buttons(button('上月', 'step-month', { amount: -1 }), button('下月', 'step-month', { amount: 1 })),
+      choices('step-month', [['-1', '上月'], ['1', '下月']]),
       text(`${s.month} · ${result.journalDays} 天有记录 · ${result.weeks.filter((week) => week.hasReport).length} 份周报`),
-      list(result.weeks.map((week) => row(week.key, week.hasReview ? '已评价' : week.hasReport ? '有周报' : '暂无周报',
-        'jump-week', { date: week.start }))),
       buttons(button(result.summary ? '重新生成月报' : '生成月报', 'month-generate', undefined, true),
         openButton('选择模型', 'models')),
       list([result.summary, result.review].filter(Boolean).map((report) =>
@@ -246,7 +280,9 @@ export function mountGoPanel(ctx, api, today) {
       list(result.goals.map((goal, index) => row(goal.title, goal.criterion, 'open', { name: 'goal', index })),
         '可以为本月工作写下目标和验收标准。'),
       buttons(result.goals.length < 30 && openButton('添加目标', 'goal', { index: -1 }),
-        result.goals.length > 0 && button('复盘本月目标', 'month-evaluate')))
+        result.goals.length > 0 && button('复盘本月目标', 'month-evaluate')),
+      list(result.weeks.map((week) => row(week.key, week.hasReview ? '已评价' : week.hasReport ? '有周报' : '暂无周报',
+        'jump-week', { date: week.start }))))
   }
 
   async function models(s) {
@@ -337,15 +373,34 @@ export function mountGoPanel(ctx, api, today) {
   async function historyDocument(s) {
     const { ref, revision } = s.page
     const current = await call(s, '/history/document', { name: ref })
-    const record = revision ? await call(s, '/history/version', { name: ref, id: revision }) : current
-    const versions = current.versions ?? []
-    const page = s.page.page ?? 1
-    return stack(showRecord(s, revision ? `备份 ${record.stamp}` : current.name, record.content ?? '', [
-      revision && openButton('恢复此版本', 'confirm', { target: 'restore', title: current.name, ref, revision, expected: current.version }, true),
-      revision && openButton('查看当前版本', 'history-document', { ref }),
-    ]), list(versions.slice((page - 1) * 8, page * 8).map((item) => row(item.stamp, '备份版本',
-      'open', { name: 'history-document', ref, revision: item.id })), '暂无备份'),
-    pager(page, Math.ceil(versions.length / 8), 'list-page'))
+    const versions = current.versions
+    if (revision) {
+      const selected = versions.find((item) => item.id === revision)
+      const all = row('查看全部版本', '', 'open', { name: 'history-document', ref })
+      if (!selected) return stack(notice('这个备份已不存在'), list([all]))
+      let preview
+      try {
+        const record = await call(s, '/history/version', { name: ref, id: revision })
+        preview = showRecord(s, '备份正文', record.content)
+      } catch (error) {
+        preview = notice(errorText(error), 'bad')
+      }
+      const target = { name: 'confirm', title: current.name, ref, revision, stamp: selected.stamp }
+      return stack(text(current.name), text(`备份于 ${selected.stamp}`, 'muted'),
+        list([
+          row('恢复此版本', '', 'open', { ...target, target: 'restore', expected: current.version }),
+          row('删除此备份', '', 'open', { ...target, target: 'delete-backup' }),
+          all,
+        ]),
+        preview)
+    }
+    const pages = Math.max(1, Math.ceil(versions.length / 8))
+    const page = Math.min(s.page.page ?? 1, pages)
+    return stack(text(current.name),
+      list(versions.slice((page - 1) * 8, page * 8).map((item) =>
+        row(item.stamp, '', 'open', { name: 'history-document', ref, revision: item.id })), '暂无备份'),
+      pager(page, pages, 'list-page'),
+      current.current ? showRecord(s, '当前版本', current.content) : text('当前没有正文', 'muted'))
   }
 
   async function workspaces(s) {
@@ -391,20 +446,13 @@ export function mountGoPanel(ctx, api, today) {
     const reply = turn ? showRecord(s, turn.model ? 'AI' : '查找结果', turn.reply, [
       button('存入整理记录', 'save-reply'),
     ]) : text(reviewing ? '可以从实际发生的事聊起，看看哪里卡住了。' : '可以聊工作记录，也可以问以前做过哪些事。', 'muted')
-    return stack(text(conversation.title || (reviewing ? '新复盘' : '新对话')),
-      buttons(button(reviewing ? '新复盘' : '新对话', 'chat-new'), openButton('历史对话', 'threads', { mode }),
-        openButton(reviewing ? '复盘模型' : '选择模型', 'models'),
-        turn && openButton('重命名', 'rename', { mode })),
-      reviewing ? choices('discussion-scope', REFLECTION_SCOPES, s.reflectionScopes?.[conversation.id] ?? conversation.turns.at(-1)?.reviewScope ?? '')
-        : dateInput(s, data, '记入整理记录的日期'),
-      !reviewing && field(data, 'memory', 'toggle', '参考近期日志和报告', s.memory !== false, { onChange: action('memory') }),
+    return stack(list([row(conversation.title || (reviewing ? '新复盘' : '新对话'),
+      reviewing ? '管理复盘' : '管理对话', 'open', { name: 'chat-settings', mode })]),
       conversation.turns.length > 1 && buttons(
         s.chatTurn < conversation.turns.length - 1 && button('上一轮', 'chat-turn', { offset: s.chatTurn + 1 }),
         s.chatTurn > 0 && button('下一轮', 'chat-turn', { offset: s.chatTurn - 1 })),
       turn && text(`${turn.date} · 我\n${short(turn.prompt, 1300)}`),
       reply,
-      turn && buttons(button('存整段对话', 'save-transcript'),
-        openButton('删除对话', 'confirm', { target: 'chat', title: conversation.title || '当前对话', value: conversation.id, mode })),
       photos.length > 0 && choices('chat-images', photos.map((item) => [item.ref, short(item.name, 45)]),
         s.images.filter((ref) => photos.some((item) => item.ref === ref)), true),
       photoList.length > 8 && pager((s.imagePage ?? 0) + 1, Math.ceil(photoList.length / 8), 'image-page'),
@@ -413,8 +461,31 @@ export function mountGoPanel(ctx, api, today) {
         { multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('chat-draft', { id: conversation.id }) })],
       { id: conversation.id }),
       buttons(button('暂存这一段，继续写', 'chat-part'),
-        !reviewing && button('整理当天日志', 'chat-daily')),
+        !reviewing && button('整理当天日志', 'chat-daily'),
+        turn && button('存整段对话', 'save-transcript')),
     )
+  }
+
+  async function chatSettings(s, data) {
+    const mode = chatMode(s)
+    const conversation = await thread(s, mode)
+    s.chat = conversation
+    const reviewing = mode === 'reflection'
+    const hasTurns = conversation.turns.length > 0
+    return stack(
+      list([
+        row(reviewing ? '新建复盘' : '新建对话', '', 'chat-new'),
+        row('历史对话', '', 'open', { name: 'threads', mode }),
+        row('选择模型', s.model.model, 'open', { name: 'models' }),
+        hasTurns && row('重命名对话', '', 'open', { name: 'rename', mode }),
+        hasTurns && row('删除对话', '', 'open', {
+          name: 'confirm', target: 'chat', title: conversation.title || '当前对话', value: conversation.id, mode,
+        }),
+      ].filter(Boolean)),
+      reviewing ? choices('discussion-scope', REFLECTION_SCOPES,
+        s.reflectionScopes?.[conversation.id] ?? conversation.turns.at(-1)?.reviewScope ?? '')
+        : dateInput(s, data, '记入整理记录的日期'),
+      !reviewing && field(data, 'memory', 'toggle', '参考近期日志和报告', s.memory !== false, { onChange: action('memory') }))
   }
 
   async function threads(s) {
@@ -440,15 +511,19 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   function confirm(s) {
-    const titles = { chat: '删除对话', goal: '移除目标', template: '删除模板', restore: '恢复备份' }
-    return stack(notice(`${titles[s.page.target]} · ${s.page.title}`, 'warn'), {
-      type: 'confirm', id: 'confirm', confirmLabel: titles[s.page.target], cancelLabel: '取消',
+    const titles = { chat: '删除对话', goal: '移除目标', template: '删除模板', restore: '恢复备份', 'delete-backup': '删除备份' }
+    const label = titles[s.page.target]
+    const version = s.page.stamp ? `\n备份于 ${s.page.stamp}` : ''
+    const operation = s.page.target === 'delete-backup' ? '永久删除备份' : label
+    return stack(notice(`${operation} · ${s.page.title}${version}`, 'warn'), {
+      type: 'confirm', id: 'confirm', confirmLabel: label, cancelLabel: '取消',
     })
   }
 
   const views = {
     daily, tasks, weekly, monthly, chat: chatView, reflection: chatView, models, templates, template,
-    goal, history, 'history-document': historyDocument, workspaces, document, threads, rename, sources, confirm,
+    goal, manage, history, 'history-document': historyDocument, workspaces, document, threads, rename, sources, confirm,
+    'chat-settings': chatSettings,
   }
 
   function loadModels(s) {
@@ -513,10 +588,8 @@ export function mountGoPanel(ctx, api, today) {
     else if (next[index] && !value) next.splice(index, 1)
     else throw new Error('这个目标已不存在')
     await call(s, '/month/goals', { month: s.month, goals: next, expected: version })
-    s.page = { name: 'monthly' }
-    s.back = []
     s.notice = '月度目标已保存'
-    return redraw()
+    return returnTo(s, 'monthly')
   }
 
   function sendChat(s, id, currentText, useDraft = true) {
@@ -558,30 +631,38 @@ export function mountGoPanel(ctx, api, today) {
     const id = randomUUID()
     s.threads[mode] = id
     s.chatTurn = 0
-    s.page = { name: mode }
-    s.back = []
     s.notice = ''
     return id
   }
 
-  const PAGE_ARGUMENTS = ['ref', 'id', 'mode', 'target', 'value', 'index', 'title', 'version', 'expected', 'revision', 'edit']
+  function enterModule(s, { value }) {
+    if (!Object.hasOwn(MODULES, value?.name)) return
+    s.page = { name: value.name }
+    s.back = []
+    s.notice = ''
+    return { ...redraw(), open: `panel:${WORK_PANEL}` }
+  }
+
+  const PAGE_ARGUMENTS = ['ref', 'id', 'mode', 'target', 'value', 'index', 'title', 'version', 'expected', 'revision', 'edit', 'stamp']
   const actions = {
-    nav(s, { value }) {
-      if (!MAIN.includes(value?.name)) return
-      s.page = { name: value.name }
-      s.back = []
+    module: enterModule,
+    'chat-mode'(s, { value }) {
+      if (!CHAT_MODES.some(([name]) => name === value?.value) || s.page.name === value.value) return
+      s.page = { name: value.value }
+      s.chatTurn = 0
       s.notice = ''
-      return value.name === 'history' && !s.historyResults && !s.job ? lookupHistory(s) : redraw()
+      return redraw()
     },
     open(s, { value }) {
       if (!SUBPAGES.includes(value?.name)) return
       const args = Object.fromEntries(PAGE_ARGUMENTS.filter((key) =>
         ['string', 'boolean', 'number'].includes(typeof value[key])).map((key) => [key, value[key]]))
       const outcome = open(s, value.name, args)
+      if (value.name === 'history' && !s.historyResults && !s.job) return lookupHistory(s)
       return value.name === 'models' && s.catalog?.root !== s.root && !s.job ? loadModels(s) : outcome
     },
     back(s) {
-      s.page = s.back.pop() ?? EMPTY()
+      s.page = s.back.pop() ?? { name: 'home' }
       s.notice = ''
       return s.page.name === 'history' && !s.historyResults && !s.job ? lookupHistory(s) : redraw()
     },
@@ -607,8 +688,7 @@ export function mountGoPanel(ctx, api, today) {
       s.history = { q: '', month: '', kind: '', page: 1 }
       s.matches = null
       s.historyResults = null
-      s.page = EMPTY()
-      s.back = []
+      s.page = s.back.pop() ?? { name: 'manage' }
       switchDate(s, today())
       s.notice = `已切换到 ${workspace.title}`
       return redraw()
@@ -621,25 +701,22 @@ export function mountGoPanel(ctx, api, today) {
       return redraw()
     },
     'step-date'(s, { value }) {
-      if ([-7, -1, 1, 7].includes(value?.amount)) switchDate(s, addDays(s.date, value.amount))
+      const amount = Number(value?.value)
+      if ([-7, -1, 1, 7].includes(amount)) switchDate(s, addDays(s.date, amount))
       return redraw()
     },
     'step-month'(s, { value }) {
-      if (value?.amount === -1) s.month = addDays(s.month + '-01', -1).slice(0, 7)
-      if (value?.amount === 1) s.month = addDays(monthDates(s.month).at(-1), 1).slice(0, 7)
+      if (value?.value === '-1') s.month = addDays(s.month + '-01', -1).slice(0, 7)
+      if (value?.value === '1') s.month = addDays(monthDates(s.month).at(-1), 1).slice(0, 7)
       return redraw()
     },
     'jump-day'(s, { value }) {
       switchDate(s, value.date)
-      s.page = EMPTY()
-      s.back = []
-      return redraw()
+      return open(s, 'daily')
     },
     'jump-week'(s, { value }) {
       switchDate(s, value.date)
-      s.page = { name: 'weekly' }
-      s.back = []
-      return redraw()
+      return open(s, 'weekly')
     },
     'note-kind'(s, { value }) {
       s.ai = value?.value === 'ai'
@@ -703,7 +780,7 @@ export function mountGoPanel(ctx, api, today) {
       const id = newChat(s, 'chat')
       s.images = images
       draftOf(s, id).text = promptForImages
-      return redraw()
+      return open(s, 'chat')
     },
     search(s, event) {
       if (s.job) return { toast: '正在处理上一项操作' }
@@ -764,11 +841,8 @@ export function mountGoPanel(ctx, api, today) {
     },
     'template-select'(s, { value }) {
       s.template = value?.id ?? ''
-      const next = s.back.findLast((page) => page.name === 'weekly')
-      s.page = next ?? { name: 'weekly' }
-      s.back = []
       s.notice = '已选择周报模板'
-      return redraw()
+      return returnTo(s, 'weekly')
     },
     'template-change'(s, event) {
       const draft = s.page.draft
@@ -816,9 +890,11 @@ export function mountGoPanel(ctx, api, today) {
       return redraw()
     },
     'chat-new'(s) {
-      newChat(s, chatMode(s))
+      const mode = chatMode(s)
+      newChat(s, mode)
       s.images = []
-      return redraw()
+      s.page.part = 1
+      return s.page.name === mode ? redraw() : returnTo(s, mode)
     },
     async 'chat-select'(s, { value }) {
       const mode = chatMode(s)
@@ -827,9 +903,9 @@ export function mountGoPanel(ctx, api, today) {
       s.threads[mode] = conversation.id
       s.chatTurn = 0
       if (mode === 'chat') switchDate(s, conversation.lastDate)
-      s.page = { name: mode }
-      s.back = []
-      return redraw()
+      const outcome = returnTo(s, mode)
+      s.page.part = 1
+      return outcome
     },
     'chat-turn'(s, { value }) {
       if (Number.isSafeInteger(value?.offset) && value.offset >= 0 &&
@@ -888,7 +964,8 @@ export function mountGoPanel(ctx, api, today) {
       })
     },
     async confirm(s, { value }) {
-      if (s.page.name !== 'confirm' || value?.confirmed !== true) return actions.back(s)
+      if (s.page.name !== 'confirm') return
+      if (value?.confirmed !== true) return actions.back(s)
       const job = s.page
       if (job.target === 'chat') {
         if (s.threads[job.mode] !== job.value) throw new Error('请选择当前对话后再删除')
@@ -899,9 +976,7 @@ export function mountGoPanel(ctx, api, today) {
       } else if (job.target === 'template') {
         await call(s, '/template/delete', { name: job.value })
         if (s.template === 'custom:' + job.value) s.template = ''
-        s.page = s.back.findLast(({ name }) => name === 'templates') ?? { name: 'templates' }
-        s.back = s.back.filter(({ name }) => MAIN.includes(name))
-        return redraw()
+        return returnTo(s, 'templates')
       } else if (job.target === 'restore') {
         await call(s, '/history/restore', { name: job.ref, id: job.revision, expected: job.expected })
         for (const [key] of s.editors) {
@@ -913,6 +988,20 @@ export function mountGoPanel(ctx, api, today) {
         s.historyResults = null
         s.notice = '已恢复此版本'
         return redraw()
+      } else if (job.target === 'delete-backup') {
+        let message = '已删除所选备份'
+        try {
+          await call(s, '/history/delete', { name: job.ref, id: job.revision })
+        } catch (error) {
+          if (error?.status !== 404) throw error
+          message = '这个备份已不存在'
+        }
+        s.historyResults = null
+        if (s.page !== job) return redraw()
+        while (s.back.at(-1)?.name === 'history-document' && s.back.at(-1).ref === job.ref) s.back.pop()
+        s.page = { name: 'history-document', ref: job.ref }
+        s.notice = message
+        return redraw()
       } else if (job.target === 'goal') {
         return saveGoal(s, job.index, job.version, null)
       }
@@ -921,6 +1010,11 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   go.panel(PANEL, {
+    view: () => ({ v: 2, title: '工作日志', ...stack(menu()) }),
+    actions: { module: (scope, event) => enterModule(stateFor(scope), event) },
+  })
+
+  go.panel(WORK_PANEL, {
     async view(scope, caps = {}) {
       if (!caps.components?.includes('form') || !caps.components.includes('textField')) {
         return { v: 1, type: 'stack', title: '工作日志', children: [
@@ -932,16 +1026,23 @@ export function mountGoPanel(ctx, api, today) {
       let body
       try {
         await ensureRoot(s)
-        body = s.root ? await views[s.page.name](s, data, caps)
-          : text('打开一个工作区后即可使用周报。', 'muted')
+        if (s.page.name === 'home') body = menu()
+        else if (s.root || ['manage', 'workspaces'].includes(s.page.name)) {
+          body = await views[s.page.name](s, data, caps)
+        } else {
+          body = stack(text('打开一个工作区后即可使用周报。', 'muted'),
+            list([row('选择工作区', '', 'open', { name: 'workspaces' })]))
+        }
       } catch (error) {
         body = stack(notice(errorText(error), 'bad'), buttons(button('重新读取', 'refresh')))
       }
       s.data = data
       for (const emit of s.listeners) emit(data)
       const title = s.workspaces?.find(({ path }) => path === s.root)?.title
-      return { v: 2, title: title ? short(`工作日志 · ${title}`, 90) : '工作日志',
-        ...stack(pageHeader(s), s.job ? notice(s.job) : s.notice && s.page.name !== 'daily' && notice(s.notice), body) }
+      const pageTitle = titleOf(s.page.name)
+      return { v: 2, title: title ? short(`${pageTitle} · ${title}`, 90) : pageTitle,
+        ...stack(s.page.name !== 'home' && pageHeader(s),
+          s.job ? notice(s.job) : s.notice && s.page.name !== 'daily' && notice(s.notice), body) }
     },
     data(scope, emit) {
       const s = stateFor(scope)

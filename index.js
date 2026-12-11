@@ -18,7 +18,9 @@ import {
   readEntry, readGoals, readReport, readReview, readTurns, recycleConversation, renameConversation, reviewText, saveAttachment,
   saveTurn, serialize, sourceContext, titleReport, versionOf, weekDates, weekKey, withEvidence, writeDocument,
 } from './storage.js'
-import { evidenceDocument, historyDocument, historyIndex, historyVersion, restoreHistoryVersion } from './history.js'
+import {
+  deleteHistoryVersion, evidenceDocument, historyDocument, historyIndex, historyVersion, restoreHistoryVersion,
+} from './history.js'
 import { archiveTaskNote, searchTasks, taskEvidence, taskQuestion } from './tasks.js'
 import { mountGoPanel } from './go-panel.js'
 
@@ -1221,6 +1223,11 @@ function panelRoutes(rootCtx) {
   post('/history/restore', async (payload) => {
     const folder = panelFolder(rootCtx, payload.root)
     return ok(await restoreHistoryVersion(folder, payload))
+  })
+
+  post('/history/delete', async (payload) => {
+    const folder = panelFolder(rootCtx, payload.root)
+    return ok(await deleteHistoryVersion(folder, payload))
   })
 
   get('/attachment', async (params) => {

@@ -78,7 +78,7 @@ export function form(label, submit, children, args) {
 
 export function choices(id, entries, selected, multi = false) {
   return { type: 'options', id, options: entries.map(([value, label]) => ({ value, label })),
-    selected, ...(multi ? { multi: true } : {}) }
+    ...(selected === undefined ? {} : { selected }), ...(multi ? { multi: true } : {}) }
 }
 
 export function pager(page, pages, id) {

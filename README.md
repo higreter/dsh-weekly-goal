@@ -6,17 +6,15 @@ against the evidence you've saved.
 
 ## 在 DSH Go 安装
 
-在 DSH Go 切换到本机引擎，进入「插件市场 → DSH Go 市场」，搜索
-**工作日志与周报**（`dsh-weekly-goal`），确认安装到本机。
+在 DSH Go 的「设置 → 插件 → 插件市场」搜索 **工作日志与周报**
+（包名 dsh-weekly-goal），安装或更新到本机引擎。
 
-也可以在 DSH Go 的终端安装已发布的指定版本。
+在 Android 的 DSH Go 切到本机引擎，打开「设置 → 插件 → 已安装 → 从本地导入」，
+选择 `dsh-weekly-goal-0.7.1.tgz`。
 
-```sh
-dsh plugin --profile web add dsh-weekly-goal@0.7.0 --registry https://registry.npmjs.org/
-```
-
-安装后，在聊天输入框旁点 **＋ → 周报**，或从功能列表打开 **工作日志**。
-升级已加载的版本时，在引擎页重启一次。
+在聊天输入框旁点 **＋ → 周报**，选择每日日志、AI 对话、周报或月报与目标，
+进入对应页面。切换工作区和历史版本在「管理」。打开某个备份后，可选择恢复
+或删除，并核对版本时间。升级已加载的版本时，在引擎页重启一次。
 
 使用支持原生表单的 DSH Go 版本。Android 的相册选图需要 App 和桥接都支持
 `files`。日志、整理记录、附件、对话、报告和备份写入当前引擎工作区的
@@ -45,10 +43,10 @@ dsh plugin --profile web add dsh-weekly-goal@0.7.0 --registry https://registry.n
 - Report citations open the source journal, report, or data file inside the
   panel. New monthly reports and goal reviews include a **资料来源** list.
   The source preview opens the current file and links to its version history.
-- Open **历史记录** beside the workspace picker to search journal entries,
+- Open **管理 → 历史记录** to search journal entries,
   reports, evaluations, and backups. Filter by month or type, select a version
-  to preview, then click **恢复此版本**. Restoring backs up the current version
-  first. A cleared journal entry still appears if it has a saved backup.
+  to preview, then choose **恢复此版本** or **删除此备份**. Restoring backs up the
+  current version first. A cleared journal entry appears while it has a saved backup.
 - **AI 对话** has its own tab with a conversation picker and a **新对话** button.
   Conversations are saved by workspace. **存入整理记录** saves one reply and
   **存整段对话** saves the transcript to the selected day's notes.

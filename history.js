@@ -1,7 +1,7 @@
-import { lstat, readdir } from 'node:fs/promises'
+import { lstat, readFile, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  displayDocument, documentInfo, fileIn, monthDates, readEntry, versionOf, writeDocument,
+  displayDocument, documentInfo, fileIn, monthDates, readEntry, serialize, versionOf, writeDocument,
 } from './storage.js'
 
 const DOCUMENT_KINDS = new Set(['journal', 'daily-ai', 'week', 'week-review', 'month', 'goal-review'])
@@ -123,15 +123,30 @@ export async function historyDocument(folder, name) {
   return { ...record, versions: backups.byName.get(name) ?? [] }
 }
 
-async function readBackup(folder, name, id) {
+function backupOf(name, id) {
   const info = document(name)
   const backup = backupInfo(id)
   if (backup?.name !== name) throw Object.assign(new Error('请选择该文件对应的备份'), { status: 400 })
+  return { ...info, id: backup.id, stamp: backup.stamp }
+}
+
+function noBackup() {
+  return Object.assign(new Error('这个备份已不存在，请刷新版本列表'), { status: 404 })
+}
+
+async function backupPath(folder, id) {
   const directory = join(folder, '.backup')
-  const stat = await lstat(directory).catch(missing)
-  const raw = stat?.isDirectory() ? await readDocumentFile(directory, id) : null
-  if (raw === null) throw Object.assign(new Error('这个备份已不存在，请刷新版本列表'), { status: 404 })
-  return { ...info, id: backup.id, stamp: backup.stamp, raw }
+  const path = fileIn(directory, id)
+  if (!(await lstat(directory).catch(missing))?.isDirectory() ||
+      !(await lstat(path).catch(missing))?.isFile()) throw noBackup()
+  return path
+}
+
+async function readBackup(folder, name, id) {
+  const backup = backupOf(name, id)
+  const raw = await readFile(await backupPath(folder, id), 'utf8').catch(missing)
+  if (raw === null) throw noBackup()
+  return { ...backup, raw }
 }
 
 export async function historyVersion(folder, name, id) {
@@ -148,4 +163,19 @@ export async function restoreHistoryVersion(folder, { name, id, expected }) {
     expected, conflict: '当前版本已有新改动。请查看最新版本后再恢复。',
   })
   return { ...backup, version: versionOf(raw) }
+}
+
+export async function deleteHistoryVersion(folder, { name, id }) {
+  const backup = backupOf(name, id)
+  return serialize(fileIn(folder, name), async () => {
+    if (!(await lstat(folder).catch(missing))?.isDirectory()) throw noBackup()
+    const path = await backupPath(folder, backup.id)
+    try {
+      await unlink(path)
+    } catch (error) {
+      if (error.code === 'ENOENT') throw noBackup()
+      throw error
+    }
+    return { name, id: backup.id }
+  })
 }
