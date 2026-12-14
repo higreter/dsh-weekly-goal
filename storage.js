@@ -77,10 +77,11 @@ async function backup(folder, name, previous) {
   }
 }
 
-export function writeDocument(folder, name, content, { expected, removeEmpty = false, conflict } = {}) {
+export function writeDocument(folder, name, content, { expected, removeEmpty = false, conflict, validate } = {}) {
   const target = fileIn(folder, name)
   const text = removeEmpty && !isNonEmpty(content) ? '' : content
   return serialize(target, async () => {
+    await validate?.()
     const previous = await readEntry(folder, name)
     if (expected !== undefined && expected !== versionOf(previous) && previous !== text) {
       throw Object.assign(new Error(conflict ?? '磁盘上的文件已更新。此处草稿已保留，请核对后再保存。'), { status: 409 })
@@ -168,19 +169,16 @@ export async function readDays(folder, dates) {
     const name = dayFileName(date)
     const aiName = dayFileName(date, true)
     const [text, aiText] = await Promise.all([readEntry(folder, name), readEntry(folder, aiName)])
-    return { name, date, text, aiName, aiText }
+    return { name, date, text: journalText(text), aiName, aiText }
   }))
 }
 
 export function hasDayRecord(day) {
-  return isNonEmpty(day.text) || isNonEmpty(day.aiText)
+  return isNonEmpty(day.text)
 }
 
 export function dayDocuments(days) {
-  return days.flatMap(({ name, text, aiName, aiText }) => [
-    { name, text },
-    { name: aiName, text: aiText },
-  ]).filter(({ text }) => isNonEmpty(text))
+  return days.map(({ name, text }) => ({ name, text })).filter(({ text }) => isNonEmpty(text))
 }
 
 export function dayStats(day) {
@@ -216,8 +214,12 @@ export function titleReport(content, title) {
 
 const REVIEW_HEADER = /^<!-- basis: ([a-f0-9]{64}) -->\r?\n/
 
+export function journalText(text) {
+  return text.replace(/^<!-- (?:wr-merged-organized:[a-f0-9]{64}|\/wr-merged-organized) -->\r?\n?/gm, '')
+}
+
 export function displayDocument(text) {
-  return text.replace(REVIEW_HEADER, '')
+  return journalText(text.replace(REVIEW_HEADER, ''))
 }
 
 export function readReview(report, revision) {
@@ -545,8 +547,12 @@ export function recycleConversation(folder, param) {
   })
 }
 
-export function saveTurn(folder, turn) {
-  const stamp = String(Date.parse(turn.createdAt)).padStart(13, '0')
+export function saveTurn(folder, turn, previousFile) {
+  // Page cursors follow file order. A clock change must not hide a new reply
+  // behind an older page. Keep the actual wall-clock time in createdAt.
+  const after = previousFile ? Number(previousFile.slice(0, 13)) + 1 : 0
+  const stamp = String(Math.max(Date.parse(turn.createdAt), after)).padStart(13, '0')
+  if (stamp.length !== 13) throw new Error('对话文件时间异常，无法追加消息')
   const conversation = chatId(turn.conversation ?? 'legacy')
   const prefix = conversation === 'legacy' ? stamp : `${stamp}-${conversation}`
   return atomicWrite(fileIn(join(folder, '对话'), `${prefix}-${turn.id}.json`), `${JSON.stringify(turn, null, 2)}\n`)

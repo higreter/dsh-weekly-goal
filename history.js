@@ -1,5 +1,5 @@
-import { lstat, readFile, readdir, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lstat, mkdtemp, readFile, readdir, rename, rmdir, unlink } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import {
   displayDocument, documentInfo, fileIn, monthDates, readEntry, serialize, versionOf, writeDocument,
 } from './storage.js'
@@ -120,7 +120,9 @@ export async function evidenceDocument(folder, name) {
 
 export async function historyDocument(folder, name) {
   const [record, backups] = await Promise.all([evidenceDocument(folder, name), backupVersions(folder)])
-  return { ...record, versions: backups.byName.get(name) ?? [] }
+  const versions = backups.byName.get(name) ?? []
+  const deletionVersion = versionOf(JSON.stringify([record.current, record.version, versions.map(({ id }) => id)]))
+  return { ...record, versions, canDeleteBackups: true, deletionVersion }
 }
 
 function backupOf(name, id) {
@@ -161,6 +163,7 @@ export async function restoreHistoryVersion(folder, { name, id, expected }) {
   const { raw, ...backup } = await readBackup(folder, name, id)
   await writeDocument(folder, name, raw, {
     expected, conflict: '当前版本已有新改动。请查看最新版本后再恢复。',
+    validate: () => backupPath(folder, backup.id),
   })
   return { ...backup, version: versionOf(raw) }
 }
@@ -177,5 +180,45 @@ export async function deleteHistoryVersion(folder, { name, id }) {
       throw error
     }
     return { name, id: backup.id }
+  })
+}
+
+export async function deleteHistoryDocument(folder, { name, expected }) {
+  document(name)
+  return serialize(fileIn(folder, name), async () => {
+    const journal = await lstat(folder).catch(missing)
+    if (!journal?.isDirectory()) throw Object.assign(new Error('记录已不存在，请刷新历史记录'), { status: 404 })
+    const directory = await lstat(join(folder, '.backup')).catch(missing)
+    if (directory && !directory.isDirectory()) throw new Error('备份目录必须是工作区内的普通文件夹')
+    const record = await historyDocument(folder, name)
+    if (!record.current && !record.versions.length) {
+      throw Object.assign(new Error('记录和备份已不存在，请刷新历史记录'), { status: 404 })
+    }
+    if (expected !== record.deletionVersion) {
+      throw Object.assign(new Error('记录或备份已更新，请核对后再删除'), { status: 409 })
+    }
+
+    const paths = await Promise.all(record.versions.map(({ id }) => backupPath(folder, id)))
+    if (record.current) paths.push(fileIn(folder, name))
+    const staging = await mkdtemp(join(folder, '.wr-delete-'))
+    const moved = []
+    try {
+      for (const path of paths) {
+        const destination = fileIn(staging, basename(path))
+        await rename(path, destination)
+        moved.push({ path, destination })
+      }
+    } catch (error) {
+      const reverted = await Promise.allSettled(moved.map(({ path, destination }) => rename(destination, path)))
+      await rmdir(staging).catch(() => {})
+      if (reverted.some(({ status }) => status === 'rejected')) {
+        throw new Error('删除未完成，部分文件仍在工作区的临时删除目录中。')
+      }
+      throw error
+    }
+    const cleaned = await Promise.allSettled(moved.map(({ destination }) => unlink(destination)))
+    const cleanupPending = cleaned.some(({ status }) => status === 'rejected') ||
+      await rmdir(staging).then(() => false, () => true)
+    return { name, backupCount: record.versions.length, cleanupPending }
   })
 }

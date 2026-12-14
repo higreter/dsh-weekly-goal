@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { addDays, attachmentLinks, dayFileName, monthDates } from './storage.js'
+import { attachmentLinks, dayFileName, weekDates } from './storage.js'
 import { archiveTaskNote } from './tasks.js'
 import {
   PANEL, EDIT_SIZE, TASK_SCOPES, RECORD_KINDS, action, button, buttons, choices, field, form,
-  list, notice, pager, pagesOf, readText, row, short, sourcesOf, stack, text,
+  list, notice, pager, pagesOf, readableMarkdown, readText, row, short, sourcesOf, stack, text,
 } from './go-view.js'
 
 const WORK_PANEL = 'weekly-work'
 const MODULES = {
-  daily: { title: '每日日志', subtitle: '日志、整理记录与图片', icon: 'note' },
+  daily: { title: '每日日志', subtitle: '日志与图片', icon: 'note' },
   chat: { title: 'AI 对话', subtitle: '对话、查任务与复盘', icon: 'chat' },
   weekly: { title: '周报', subtitle: '生成与评价周报', icon: 'calendar' },
   monthly: { title: '月报与目标', subtitle: '汇总周报，复盘月度目标', icon: 'goal' },
@@ -19,11 +19,9 @@ const PAGE_TITLES = {
   tasks: '查任务', reflection: '复盘', history: '历史记录', 'history-document': '历史版本',
   workspaces: '工作区', document: '记录预览', sources: '资料来源', templates: '周报模板',
   template: '模板详情', goal: '月度目标', models: '选择模型', threads: '历史对话',
-  'chat-settings': '对话设置', rename: '重命名对话', confirm: '确认操作',
+  'chat-settings': '对话设置', 'chat-message': '完整消息', rename: '重命名对话', confirm: '确认操作',
 }
 const SUBPAGES = Object.keys(PAGE_TITLES).filter((name) => name !== 'tasks' && name !== 'reflection')
-const NOTE_KIND = (ai) => ai ? '/entry/ai' : '/entry'
-const SAVE_KIND = (ai) => ai ? '/save/ai' : '/save'
 const REFLECTION_SCOPES = [['', '仅当前对话'], ...Object.entries(TASK_SCOPES).filter(([scope]) => scope !== 'all')]
 const promptForImages = '请根据这些图片整理我今天记录的内容，保留原文中的数值、单位和关键细节。'
 
@@ -33,8 +31,9 @@ function errorText(error) {
 
 function newState(scope, today) {
   return {
-    scope, root: '', date: today, month: today.slice(0, 7), ai: false, page: { name: 'home' }, back: [],
-    editors: new Map(), prompts: new Map(), threads: {}, chatTurn: 0, images: [], reflectionScope: '',
+    scope, root: '', date: today, month: today.slice(0, 7), page: { name: 'home' }, back: [],
+    editors: new Map(), prompts: new Map(), threads: {}, online: new Map(), images: [],
+    chatDrafts: new Map(), organizedDrafts: new Map(),
     search: { q: '', scope: 'all', page: 1 }, history: { q: '', month: '', kind: '', page: 1 },
     notice: '', model: {}, template: '', showFree: false, listeners: new Set(), data: {},
   }
@@ -107,17 +106,21 @@ export function mountGoPanel(ctx, api, today) {
 
   async function ensureRoot(s) {
     if (s.root) return
-    s.workspaces = (await api('/bootstrap')).workspaces
+    const bootstrap = await api('/bootstrap')
+    s.workspaces = bootstrap.workspaces
+    s.webSearchAvailable = bootstrap.webSearch === true
     const current = (ctx.get?.('sessions')?.list?.() ?? []).find((session) =>
       session.id === s.scope.sessionId || session.header?.id === s.scope.sessionId)
     s.root = s.workspaces.find(({ path }) => path === current?.header?.cwd)?.path ?? s.workspaces[0]?.path ?? ''
   }
 
-  async function dayEditor(s, checkDisk = false) {
-    const key = JSON.stringify([s.root, s.date, s.ai])
+  const dayKey = (s, organized = false) => JSON.stringify([s.root, s.date, organized])
+
+  async function dayEditor(s, checkDisk = false, organized = false) {
+    const key = dayKey(s, organized)
     let entry = s.editors.get(key)
     if (!entry || (checkDisk && !entry.dirty)) {
-      const saved = await call(s, NOTE_KIND(s.ai), { date: s.date })
+      const saved = await call(s, organized ? '/entry/ai' : '/entry', { date: s.date })
       if (!entry || entry.version !== saved.version) {
         entry = { key, token: randomUUID(), pages: pagesOf(saved.content, EDIT_SIZE), page: 1, version: saved.version }
         s.editors.set(key, entry)
@@ -128,30 +131,41 @@ export function mountGoPanel(ctx, api, today) {
 
   async function saveDay(s, e, useLatest = false) {
     e.dirty = true
-    const [root, date, ai] = JSON.parse(e.key)
-    const expected = useLatest ? (await call(s, NOTE_KIND(ai), { date })).version : e.version
+    if (e.saving) {
+      await e.saving
+      if (!useLatest && (e.conflict || !e.dirty)) return
+      return saveDay(s, e, useLatest)
+    }
+    const [root, date, organized] = JSON.parse(e.key)
+    const content = e.pages.join('')
+    const saving = (async () => {
+      try {
+        const expected = useLatest ? (await api(organized ? '/entry/ai' : '/entry', { root, date })).version : e.version
+        const saved = await api(organized ? '/save/ai' : '/save', { root, date, content, expected })
+        e.version = saved.version
+        e.conflict = false
+        e.dirty = e.pages.join('') !== content
+        return publish(s, e.dirty ? '正在保存…' : '已保存')
+      } catch (error) {
+        e.conflict = error?.status === 409
+        publish(s, e.conflict ? '文件有新版本，当前草稿已保留' : errorText(error))
+        return e.conflict ? redraw() : { patch: { status: s.notice } }
+      }
+    })()
+    e.saving = saving
     try {
-      const saved = await api(SAVE_KIND(ai), { root, date, content: e.pages.join(''), expected })
-      e.version = saved.version
-      e.conflict = false
-      e.dirty = false
-      return publish(s, '已保存')
-    } catch (error) {
-      e.conflict = error?.status === 409
-      publish(s, e.conflict ? '文件有新版本，当前草稿已保留' : errorText(error))
-      return e.conflict ? redraw() : { patch: { status: s.notice } }
+      return await saving
+    } finally {
+      e.saving = null
     }
   }
 
   async function appendNote(s, content, date = s.date) {
-    const entry = await call(s, '/entry/ai', { date })
-    const value = content.trim()
-    if (!value || entry.content.includes(value)) return { toast: '内容已在整理记录中' }
-    await call(s, '/save/ai', {
-      date, content: [entry.content.trimEnd(), value].filter(Boolean).join('\n\n'), expected: entry.version,
-    })
-    s.editors.delete(JSON.stringify([s.root, date, true]))
-    s.notice = `已存入 ${date} 的整理记录`
+    const key = JSON.stringify([s.root, date, true])
+    if (s.editors.get(key)?.dirty) throw new Error('请先保存当天整理记录的改动')
+    await call(s, '/journal/organized/add', { date, content })
+    s.editors.delete(key)
+    s.notice = `已加入 ${date} 的整理记录`
     return redraw()
   }
 
@@ -178,40 +192,65 @@ export function mountGoPanel(ctx, api, today) {
     const workspace = s.workspaces?.find(({ path }) => path === s.root)
     return list([
       { ...row('工作区', workspace?.title, 'open', { name: 'workspaces' }), icon: 'workspace' },
-      { ...row('历史记录', s.root ? '查看、恢复和删除备份版本' : '请先选择工作区',
+      { ...row('历史记录', s.root ? '查看记录和备份' : '请先选择工作区',
         s.root ? 'open' : undefined, { name: 'history' }), icon: 'history' },
     ])
   }
 
+  function summaryMetrics(first, second) {
+    return { type: 'row', children: [first, second].map(([label, value]) => ({
+      type: 'metric', label, value, tone: 'info',
+    })) }
+  }
+
+  function journalEditor(data, entry, organized = false) {
+    const name = organized ? '整理记录' : '实际记录'
+    const args = { token: entry.token, page: entry.page, organized }
+    const editor = stack({ ...text(name), style: { size: 'subtitle', weight: 'semibold' } },
+      form('保存', 'save-day', [field(data, organized ? 'organizedBody' : 'body', 'textField',
+        organized ? '整理记录正文' : '日志正文', entry.pages[entry.page - 1], {
+          multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('save-day', args),
+        })], args),
+      pager(entry.page, entry.pages.length, 'editor-page', { organized }),
+      buttons({ ...button('追加一页', 'editor-add', { organized }), style: 'plain' },
+        entry.conflict && button('载入磁盘版本', 'reload-day', { organized }),
+        entry.conflict && button('用草稿覆盖', 'overwrite-day', { organized })))
+    return { ...editor, style: { card: organized ? 'tinted' : 'plain', padding: 'S', gap: 'S' } }
+  }
+
   async function daily(s, data, caps) {
-    const entry = await dayEditor(s, true)
-    const name = dayFileName(s.date, s.ai)
+    const [entry, organized] = await Promise.all([dayEditor(s, true), dayEditor(s, true, true)])
+    const name = dayFileName(s.date)
     const attached = sourcesOf(entry.pages.join(''))
     const photos = attached.filter((item) => item.image)
     const canPick = caps.features?.includes('files')
+    const draft = s.organizedDrafts.get(dayKey(s, true))
+    const comparison = s.page.comparison
     return stack(
       dateInput(s, data),
-      choices('step-date', [['-1', '前一天'], ['1', '后一天']]),
-      choices('note-kind', [['original', '原始日志'], ['ai', 'AI 整理记录']], s.ai ? 'ai' : 'original'),
-      form('保存', 'save-day', [field(data, 'body', 'textField', s.ai ? '整理内容' : '日志正文',
-        entry.pages[entry.page - 1], { multiline: true, maxLines: 8, maxLength: EDIT_SIZE,
-          onChange: action('save-day', { token: entry.token, page: entry.page }) })],
-      { token: entry.token, page: entry.page }),
       text({ $: 'data.status' }, 'muted'),
-      pager(entry.page, entry.pages.length, 'editor-page'),
-      buttons(button('追加一页', 'editor-add'), openButton('预览', 'document', { ref: name }),
-        !s.ai && canPick && button('插入图片', 'pick-image'),
-        !s.ai && photos.length > 0 && button('用 AI 读图', 'read-images')),
-      entry.conflict && buttons(button('载入磁盘版本', 'reload-day'), button('用草稿覆盖', 'overwrite-day')),
-      !s.ai && !canPick && text('支持文件选择的 DSH Go Android 版本可从相册插入图片。', 'muted'),
+      journalEditor(data, entry),
+      buttons(openButton('预览实际记录', 'document', { ref: name }),
+        canPick && button('插入图片', 'pick-image'),
+        photos.length > 0 && button('用 AI 读图', 'read-images')),
       attached.length > 0 && list(attached.slice(0, 8).map(({ name: title, ref, image }) =>
         row(title, image ? '图片' : '来源', 'open', { name: 'document', ref }))),
       attached.length > 8 && buttons(openButton('查看所有原文和附件', 'sources', { ref: name })),
+      journalEditor(data, organized, true),
+      comparison ? stack(
+        { type: 'accordion', items: [{ label: '对照已有记录', children: journalPreview(comparison.current, name, '当天没有实际记录。') }] },
+        showRecord(s, '仅追加以下内容', comparison.addition || '这些内容已在实际记录中'),
+        buttons(comparison.addition && button('确认追加', 'merge-confirm', undefined, true),
+          button('保留原记录', 'merge-cancel')))
+        : draft ? stack(showRecord(s, '归并后的整理稿', draft.content),
+        buttons(button('采用整理结果', 'organized-adopt', undefined, true), button('取消', 'organized-cancel')))
+        : buttons(button('用 AI 再整理', 'organized-review'),
+          button('并入实际记录', 'organized-merge', undefined, true)),
     )
   }
 
   function showRecord(s, title, content, extra) {
-    const shown = readText(content, s.page.part ?? 1, title)
+    const shown = readText(content, s.page.part ?? 1, title, s.page.name !== 'chat')
     s.copy = shown.copy
     const refs = sourcesOf(content)
     s.sources = refs
@@ -255,8 +294,8 @@ export function mountGoPanel(ctx, api, today) {
     const total = week.days.reduce((sum, day) => sum + day.tasks, 0)
     const checked = week.days.reduce((sum, day) => sum + day.completed, 0)
     return stack(dateInput(s, data, '选择周内日期'),
-      choices('step-date', [['-7', '上周'], ['7', '下周']]),
-      text(`${week.start} 至 ${week.end} · ${week.days.filter((day) => day.hasEntry).length}/7 天有记录 · 已勾选 ${checked}/${total}`),
+      text(week.start + ' 至 ' + week.end, 'muted'),
+      summaryMetrics(['记录天数', week.days.filter((day) => day.hasEntry).length + ' / 7'], ['已完成任务', checked + ' / ' + total]),
       buttons(button(week.summary ? '重新生成周报' : '生成周报', 'week-generate', undefined, true),
         week.summary && button(week.review ? '重新评价' : 'AI 评价周报', 'week-evaluate')),
       list([week.summary, week.review].filter(Boolean).map((report) =>
@@ -269,8 +308,7 @@ export function mountGoPanel(ctx, api, today) {
   async function monthly(s, data) {
     const result = await call(s, '/month', { month: s.month })
     return stack(dateInput(s, data, '选择月内日期', s.month + '-01'),
-      choices('step-month', [['-1', '上月'], ['1', '下月']]),
-      text(`${s.month} · ${result.journalDays} 天有记录 · ${result.weeks.filter((week) => week.hasReport).length} 份周报`),
+      summaryMetrics(['记录天数', result.journalDays + ' 天'], ['本月周报', result.weeks.filter((week) => week.hasReport).length + ' 份']),
       buttons(button(result.summary ? '重新生成月报' : '生成月报', 'month-generate', undefined, true),
         openButton('选择模型', 'models')),
       list([result.summary, result.review].filter(Boolean).map((report) =>
@@ -320,18 +358,28 @@ export function mountGoPanel(ctx, api, today) {
     const custom = id.startsWith('custom:')
     if (!s.page.edit) {
       const report = await call(s, '/template/preview', { id })
-      return showRecord(s, report.name, report.content, [
-        button('使用此模板', 'template-select', { id }, true),
-        custom && openButton('编辑模板', 'template', { id, edit: true }),
-        custom && openButton('删除模板', 'confirm', { target: 'template', title: report.name, value: id.slice(7) }),
-      ])
+      const dates = weekDates(s.date)
+      const rendered = report.content.replaceAll('<起止日期>', dates[0] + ' 至 ' + dates[6])
+      return stack(buttons(
+        openButton('编辑模板', 'template', { id, edit: true, fromTemplate: true }, true),
+        button('使用此模板', 'template-select', { id }),
+        custom && openButton('删除模板', 'confirm', { target: 'template', title: report.name, value: id.slice(7) })),
+      showRecord(s, report.name, rendered))
     }
     if (!s.page.draft) {
-      const saved = custom ? await call(s, '/template/get', { name: id.slice(7) }) : { name: '', body: '' }
-      s.page.draft = { name: saved.name, pages: pagesOf(saved.body, EDIT_SIZE), page: 1, token: randomUUID() }
+      let saved = { name: '', body: '' }
+      if (custom) saved = await call(s, '/template/get', { name: id.slice(7) })
+      else if (s.page.fromTemplate) {
+        const original = await call(s, '/template/preview', { id })
+        saved = { name: original.copyName, body: original.content }
+      }
+      s.page.draft = {
+        name: saved.name, original: custom ? saved.name : '', expected: saved.version,
+        pages: pagesOf(saved.body, EDIT_SIZE), page: 1, token: randomUUID(),
+      }
     }
     const draft = s.page.draft
-    return stack(form('保存模板', 'template-save', [
+    return stack(form('保存并预览', 'template-save', [
       field(data, 'name', 'textField', '模板名称', draft.name, { required: true, maxLength: 60,
         onChange: action('template-change', { token: draft.token }) }),
       field(data, 'body', 'textField', '模板 Markdown', draft.pages[draft.page - 1], {
@@ -374,6 +422,10 @@ export function mountGoPanel(ctx, api, today) {
     const { ref, revision } = s.page
     const current = await call(s, '/history/document', { name: ref })
     const versions = current.versions
+    const deleteRecord = (current.current || versions.length > 0) && row('删除记录及全部备份', '', 'open', {
+      name: 'confirm', target: 'delete-document', title: current.name, ref,
+      count: versions.length, expected: current.deletionVersion,
+    })
     if (revision) {
       const selected = versions.find((item) => item.id === revision)
       const all = row('查看全部版本', '', 'open', { name: 'history-document', ref })
@@ -390,6 +442,7 @@ export function mountGoPanel(ctx, api, today) {
         list([
           row('恢复此版本', '', 'open', { ...target, target: 'restore', expected: current.version }),
           row('删除此备份', '', 'open', { ...target, target: 'delete-backup' }),
+          deleteRecord,
           all,
         ]),
         preview)
@@ -397,6 +450,7 @@ export function mountGoPanel(ctx, api, today) {
     const pages = Math.max(1, Math.ceil(versions.length / 8))
     const page = Math.min(s.page.page ?? 1, pages)
     return stack(text(current.name),
+      deleteRecord && list([deleteRecord]),
       list(versions.slice((page - 1) * 8, page * 8).map((item) =>
         row(item.stamp, '', 'open', { name: 'history-document', ref, revision: item.id })), '暂无备份'),
       pager(page, pages, 'list-page'),
@@ -413,57 +467,143 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   const chatMode = (s) => s.page.name === 'reflection' || s.page.mode === 'reflection' ? 'reflection' : 'chat'
-  async function thread(s, mode) {
+  async function thread(s, mode, before) {
     const response = await call(s, '/chat/threads')
     const conversations = response.conversations.filter((item) => Boolean(item.reviewThread) === (mode === 'reflection'))
     const id = s.threads[mode] ??= conversations[0]?.id ?? randomUUID()
-    const result = await call(s, '/chat/thread', { id })
+    const result = await call(s, '/chat/thread', before ? { id, before } : { id })
     return { ...result, id, conversations, title: conversations.find((item) => item.id === id)?.title, mode }
   }
 
   function draftOf(s, id) {
-    let draft = s.prompts.get(id)
+    const key = JSON.stringify([s.root, id, chatMode(s) === 'reflection' ? '' : s.date])
+    let draft = s.prompts.get(key)
     if (!draft) {
       draft = { parts: [], text: '' }
-      s.prompts.set(id, draft)
+      s.prompts.set(key, draft)
     }
     return draft
   }
 
+  function chatFeed(turns, data) {
+    const visible = []
+    let bytes = 0
+    let nodes = 0
+    for (let index = turns.length - 1; index >= 0; index -= 1) {
+      const turn = turns[index]
+      const mine = `**我** · ${turn.date}${turn.imageCount ? ` · ${turn.imageCount} 张图` : ''}`
+      const assistant = turn.task && !turn.model ? '查找结果' : turn.webSources ? 'AI · 联网' : 'AI'
+      let parts = [
+        pagesOf(`${mine}\n\n${turn.prompt}`, 1750),
+        pagesOf(`**${assistant}**\n\n${readableMarkdown(turn.reply)}`, 1750),
+      ]
+      const clipped = Buffer.byteLength(JSON.stringify(parts)) > 25_000
+      if (clipped) parts = parts.map((chunks) => chunks.slice(0, 1))
+      const size = Buffer.byteLength(JSON.stringify(parts)) + 36 * (parts[0].length + parts[1].length)
+      const extra = clipped || turn.webSources?.length > 0
+      const count = 2 + parts[0].length + parts[1].length + (extra ? 1 : 0)
+      if (visible.length && (bytes + size > 25_000 || nodes + count > 85)) break
+      bytes += size
+      nodes += count
+      visible.unshift({ id: turn.id, parts, extra, clipped })
+    }
+    let index = 0
+    const message = (parts, tinted) => ({
+      ...stack(parts.map((part) => {
+        const key = `chatText${index++}`
+        data[key] = part
+        return text({ $: `data.${key}` })
+      })),
+      style: { card: tinted ? 'tinted' : 'plain', padding: 'S', gap: 'S' },
+    })
+    const children = visible.flatMap(({ id, parts, extra, clipped }) => [
+      message(parts[0], true),
+      message(parts[1], false),
+      extra && list([row(clipped ? '查看完整消息' : '查看联网来源', '', 'open', { name: 'chat-message', id })]),
+    ])
+    return { body: stack(children), first: visible[0]?.id, count: visible.length }
+  }
+
+  function journalPreview(content, ref, empty) {
+    const parts = []
+    let bytes = 0
+    for (const part of pagesOf(readableMarkdown(content), 1750)) {
+      if (!part) break
+      bytes += Buffer.byteLength(JSON.stringify(part))
+      if (bytes > 6000) {
+        parts.push(list([row('查看全文', '', 'open', { name: 'document', ref })]))
+        break
+      }
+      parts.push(text(part))
+    }
+    return parts.length ? parts : [text(empty, 'muted')]
+  }
+
+  const chatDraftKey = (s) => JSON.stringify([s.root, s.date, s.chat?.id])
+
   async function chatView(s, data) {
     const mode = chatMode(s)
-    const conversation = await thread(s, mode)
+    const before = s.page.before
+    const conversation = await thread(s, mode, before)
     const reviewing = mode === 'reflection'
-    const turn = conversation.turns.at(-1 - s.chatTurn) ?? conversation.turns.at(-1)
     const draft = draftOf(s, conversation.id)
     s.chat = conversation
-    s.turn = turn
-    const original = reviewing ? '' : (await call(s, '/entry', { date: s.date })).content
-    const photoList = attachmentLinks(original).filter((item) => item.image)
+    const [actual, organized] = await Promise.all([
+      call(s, '/entry', { date: s.date }), call(s, '/entry/ai', { date: s.date }),
+    ])
+    const original = actual.content
+    const photoList = reviewing ? [] : attachmentLinks(original).filter((item) => item.image)
     s.photoList = photoList
     const offset = (s.imagePage ?? 0) * 8
     const photos = photoList.slice(offset, offset + 8)
-    const reply = turn ? showRecord(s, turn.model ? 'AI' : '查找结果', turn.reply, [
-      button('存入整理记录', 'save-reply'),
-    ]) : text(reviewing ? '可以从实际发生的事聊起，看看哪里卡住了。' : '可以聊工作记录，也可以问以前做过哪些事。', 'muted')
+    const feed = chatFeed(conversation.turns, data)
+    const more = feed.first && (conversation.hasEarlier || conversation.turns.length > feed.count)
+    const online = s.webSearchAvailable && s.online.get(conversation.id) === true
+    const summary = s.chatDrafts.get(chatDraftKey(s))
     return stack(list([row(conversation.title || (reviewing ? '新复盘' : '新对话'),
       reviewing ? '管理复盘' : '管理对话', 'open', { name: 'chat-settings', mode })]),
-      conversation.turns.length > 1 && buttons(
-        s.chatTurn < conversation.turns.length - 1 && button('上一轮', 'chat-turn', { offset: s.chatTurn + 1 }),
-        s.chatTurn > 0 && button('下一轮', 'chat-turn', { offset: s.chatTurn - 1 })),
-      turn && text(`${turn.date} · 我\n${short(turn.prompt, 1300)}`),
-      reply,
-      photos.length > 0 && choices('chat-images', photos.map((item) => [item.ref, short(item.name, 45)]),
+      { type: 'accordion', items: [
+        { label: `当天实际记录 · ${s.date}`, children: [
+          dateInput(s, data, '日志日期'), ...journalPreview(original, dayFileName(s.date), '当天还没有实际记录。'),
+        ] },
+        { label: '当天整理记录', children: journalPreview(organized.content, dayFileName(s.date, true), '当天还没有整理记录。') },
+      ] },
+      more && list([row('查看更早的消息', '', 'chat-older', { before: feed.first })]),
+      feed.count ? feed.body : text(reviewing ? '可以从实际发生的事聊起。' : '可以聊聊今天做了什么。', 'muted'),
+      before && list([
+        s.page.newer?.length > 1 && row('查看后面的消息', '', 'chat-newer'),
+        row('回到最新消息', '', 'chat-latest'),
+      ].filter(Boolean)),
+      !before && photos.length > 0 && choices('chat-images', photos.map((item) => [item.ref, short(item.name, 45)]),
         s.images.filter((ref) => photos.some((item) => item.ref === ref)), true),
-      photoList.length > 8 && pager((s.imagePage ?? 0) + 1, Math.ceil(photoList.length / 8), 'image-page'),
-      draft.parts.length > 0 && text(`已暂存 ${draft.parts.length} 段内容`, 'muted'),
-      form('发送', 'chat-send', [field(data, 'prompt', 'textField', reviewing ? '复盘内容' : '对话内容', draft.text,
-        { multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('chat-draft', { id: conversation.id }) })],
-      { id: conversation.id }),
-      buttons(button('暂存这一段，继续写', 'chat-part'),
-        !reviewing && button('整理当天日志', 'chat-daily'),
-        turn && button('存整段对话', 'save-transcript')),
+      !before && photoList.length > 8 && pager((s.imagePage ?? 0) + 1, Math.ceil(photoList.length / 8), 'image-page'),
+      !before && draft.parts.length > 0 && text(`已暂存 ${draft.parts.length} 段内容`, 'muted'),
+      !before && form('发送', 'chat-send', [
+        field(data, 'prompt', 'textField', reviewing ? '复盘内容' : '对话内容', draft.text,
+          { multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('chat-draft', { id: conversation.id, date: s.date }) }),
+        field(data, 'webSearch', 'toggle', s.webSearchAvailable ? '联网搜索' : '联网搜索（当前主机未提供）', online,
+          { disabled: !s.webSearchAvailable, onChange: action('chat-web-search', { id: conversation.id }) }),
+      ],
+      { id: conversation.id, date: s.date }),
+      !before && buttons(
+        !reviewing && conversation.turns.length > 0 && button('整理这次对话', 'chat-summary'),
+        { ...button('暂存这一段，继续写', 'chat-part'), style: 'plain' }),
+      !reviewing && !before && summary && stack(
+        text('当天 ' + summary.turnCount + ' 轮对话' + (summary.batchCount > 1 ? ' · 分 ' + summary.batchCount + ' 段汇总' : ''), 'muted'),
+        showRecord(s, '本次对话整理稿', summary.content),
+        buttons(button('加入整理记录', 'chat-summary-add', undefined, true), button('关闭整理稿', 'chat-summary-cancel'))),
     )
+  }
+
+  function chatMessage(s) {
+    const turn = s.chat?.turns.find((item) => item.id === s.page.id)
+    if (!turn) return text('这条消息已不可用', 'muted')
+    const sources = (turn.webSources ?? []).flatMap(({ title, url }, index) =>
+      typeof url === 'string' && url.startsWith('https://')
+        ? [row(title, '', 'chat-source', { id: turn.id, index })] : [])
+    return stack(
+      showRecord(s, turn.date, `**我**\n\n${turn.prompt}\n\n**AI**\n\n${turn.reply}`),
+      sources.length > 0 && list(sources))
   }
 
   async function chatSettings(s, data) {
@@ -482,9 +622,9 @@ export function mountGoPanel(ctx, api, today) {
           name: 'confirm', target: 'chat', title: conversation.title || '当前对话', value: conversation.id, mode,
         }),
       ].filter(Boolean)),
-      reviewing ? choices('discussion-scope', REFLECTION_SCOPES,
-        s.reflectionScopes?.[conversation.id] ?? conversation.turns.at(-1)?.reviewScope ?? '')
-        : dateInput(s, data, '记入整理记录的日期'),
+      reviewing && choices('discussion-scope', REFLECTION_SCOPES,
+        s.reflectionScopes?.[conversation.id] ?? conversation.turns.at(-1)?.reviewScope ?? ''),
+      !reviewing && field(data, 'includeToday', 'toggle', '参考当天日志和整理记录', s.includeToday !== false, { onChange: action('include-today') }),
       !reviewing && field(data, 'memory', 'toggle', '参考近期日志和报告', s.memory !== false, { onChange: action('memory') }))
   }
 
@@ -511,10 +651,14 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   function confirm(s) {
-    const titles = { chat: '删除对话', goal: '移除目标', template: '删除模板', restore: '恢复备份', 'delete-backup': '删除备份' }
+    const titles = {
+      chat: '删除对话', goal: '移除目标', template: '删除模板', restore: '恢复备份',
+      'delete-backup': '删除备份', 'delete-document': '删除记录及备份',
+    }
     const label = titles[s.page.target]
     const version = s.page.stamp ? `\n备份于 ${s.page.stamp}` : ''
-    const operation = s.page.target === 'delete-backup' ? '永久删除备份' : label
+    const operation = s.page.target === 'delete-document' ? `永久删除记录及 ${s.page.count} 份备份`
+      : s.page.target === 'delete-backup' ? '永久删除备份' : label
     return stack(notice(`${operation} · ${s.page.title}${version}`, 'warn'), {
       type: 'confirm', id: 'confirm', confirmLabel: label, cancelLabel: '取消',
     })
@@ -523,7 +667,7 @@ export function mountGoPanel(ctx, api, today) {
   const views = {
     daily, tasks, weekly, monthly, chat: chatView, reflection: chatView, models, templates, template,
     goal, manage, history, 'history-document': historyDocument, workspaces, document, threads, rename, sources, confirm,
-    'chat-settings': chatSettings,
+    'chat-settings': chatSettings, 'chat-message': chatMessage,
   }
 
   function loadModels(s) {
@@ -556,17 +700,18 @@ export function mountGoPanel(ctx, api, today) {
     })
   }
 
-  async function currentEditor(s) {
-    if (s.page.name === 'daily') return dayEditor(s)
+  async function currentEditor(s, organized) {
+    if (s.page.name === 'daily') return dayEditor(s, false, organized)
     if (s.page.name === 'template' && s.page.draft) return s.page.draft
     throw new Error('请先打开编辑页')
   }
 
   async function updateDay(s, event) {
     if (s.page.name !== 'daily') return
-    const entry = await dayEditor(s)
+    const organized = event.value?.organized === true
+    const entry = await dayEditor(s, false, organized)
     if (entry.token !== event.value?.token || entry.page !== event.value?.page) return
-    entry.pages[entry.page - 1] = formText(event, 'body', EDIT_SIZE)
+    entry.pages[entry.page - 1] = formText(event, organized ? 'organizedBody' : 'body', EDIT_SIZE)
     entry.dirty = true
     if (entry.conflict) return publish(s, '有保存冲突，当前草稿已保留')
     return saveDay(s, entry)
@@ -575,6 +720,8 @@ export function mountGoPanel(ctx, api, today) {
   function switchDate(s, date) {
     dayFileName(date)
     s.date = date
+    delete s.page.comparison
+    s.page.part = 1
     s.images = []
     s.imagePage = 0
   }
@@ -592,20 +739,22 @@ export function mountGoPanel(ctx, api, today) {
     return returnTo(s, 'monthly')
   }
 
-  function sendChat(s, id, currentText, useDraft = true) {
+  function sendChat(s, id, currentText, online) {
     if (s.job) return { toast: '正在处理上一项操作' }
     const conversation = s.chat
-    if (!conversation || id !== conversation.id || conversation.mode !== chatMode(s)) {
+    if (!conversation || id !== conversation.id || conversation.mode !== chatMode(s) || s.page.before) {
       throw new Error('请切回要发送的对话')
     }
     const draft = draftOf(s, id)
-    if (useDraft) draft.text = currentText
-    const prompt = (useDraft ? [...draft.parts, currentText].filter(Boolean).join('\n\n') : currentText).trim()
+    draft.text = currentText
+    const prompt = [...draft.parts, currentText].filter(Boolean).join('\n\n').trim()
     if (!prompt || prompt.length > 12000) throw new Error('请输入 1 至 12000 个字符的对话内容')
     const reviewing = conversation.mode === 'reflection'
     const date = reviewing ? today() : s.date
     const payload = {
       root: s.root, date, conversation: id, prompt, memory: !reviewing && s.memory !== false,
+      includeToday: !reviewing && s.includeToday !== false,
+      webSearch: s.webSearchAvailable && online === true,
       ...s.model,
       ...(reviewing ? { reviewScope: s.reflectionScopes?.[id] ?? conversation.turns.at(-1)?.reviewScope ?? '' }
         : { images: s.images.slice() }),
@@ -615,22 +764,41 @@ export function mountGoPanel(ctx, api, today) {
     const path = reviewing ? '/review/send' : '/chat/send'
     return start(s, 'AI 正在回复…', () => api(path, { ...payload, id: draft.request.id }), () => {
       draft.request = null
-      if (useDraft && [...draft.parts, draft.text].filter(Boolean).join('\n\n').trim() === prompt) {
+      if ([...draft.parts, draft.text].filter(Boolean).join('\n\n').trim() === prompt) {
         draft.parts = []
         draft.text = ''
       }
-      if (s.chat?.id === id) {
-        s.chatTurn = 0
-        s.page.part = 1
-      }
       return '已收到 AI 回复'
+    })
+  }
+
+  async function mergeDay(s, confirmed = false) {
+    const [actual, organized] = await Promise.all([dayEditor(s), dayEditor(s, false, true)])
+    if (actual.dirty || organized.dirty) throw new Error('请先保存实际记录和整理记录中的改动')
+    const page = s.page
+    const comparison = page.comparison
+    if (confirmed && !comparison) return
+    const values = { root: s.root, date: s.date, expected: organized.version }
+    if (confirmed) {
+      values.expected = comparison.expected
+      values.actualVersion = comparison.actualVersion
+      values.addition = comparison.addition
+    }
+    return start(s, '正在核对并入内容…', () => api('/journal/organized/merge', values), (result) => {
+      if (s.date === values.date && s.root === values.root) {
+        page.comparison = result.review ? result : null
+        page.part = 1
+      }
+      if (result.review) return '有差异，请核对要追加的内容'
+      if (!s.editors.get(actual.key)?.dirty) s.editors.delete(actual.key)
+      s.historyResults = null
+      return result.unchanged ? '这些内容已在实际记录中' : '已并入 ' + values.date + ' 的实际记录'
     })
   }
 
   function newChat(s, mode) {
     const id = randomUUID()
     s.threads[mode] = id
-    s.chatTurn = 0
     s.notice = ''
     return id
   }
@@ -643,13 +811,13 @@ export function mountGoPanel(ctx, api, today) {
     return { ...redraw(), open: `panel:${WORK_PANEL}` }
   }
 
-  const PAGE_ARGUMENTS = ['ref', 'id', 'mode', 'target', 'value', 'index', 'title', 'version', 'expected', 'revision', 'edit', 'stamp']
+  const PAGE_ARGUMENTS = ['ref', 'id', 'mode', 'target', 'value', 'index', 'title', 'version', 'expected',
+    'revision', 'edit', 'stamp', 'fromTemplate', 'count']
   const actions = {
     module: enterModule,
     'chat-mode'(s, { value }) {
       if (!CHAT_MODES.some(([name]) => name === value?.value) || s.page.name === value.value) return
       s.page = { name: value.value }
-      s.chatTurn = 0
       s.notice = ''
       return redraw()
     },
@@ -658,7 +826,7 @@ export function mountGoPanel(ctx, api, today) {
       const args = Object.fromEntries(PAGE_ARGUMENTS.filter((key) =>
         ['string', 'boolean', 'number'].includes(typeof value[key])).map((key) => [key, value[key]]))
       const outcome = open(s, value.name, args)
-      if (value.name === 'history' && !s.historyResults && !s.job) return lookupHistory(s)
+      if (value.name === 'history' && !s.job) return lookupHistory(s)
       return value.name === 'models' && s.catalog?.root !== s.root && !s.job ? loadModels(s) : outcome
     },
     back(s) {
@@ -681,7 +849,7 @@ export function mountGoPanel(ctx, api, today) {
       s.root = workspace.path
       s.threads = {}
       s.chat = null
-      s.chatTurn = 0
+      s.online.clear()
       s.model = {}
       s.template = ''
       s.search = { q: '', scope: 'all', page: 1 }
@@ -700,16 +868,6 @@ export function mountGoPanel(ctx, api, today) {
       else switchDate(s, date)
       return redraw()
     },
-    'step-date'(s, { value }) {
-      const amount = Number(value?.value)
-      if ([-7, -1, 1, 7].includes(amount)) switchDate(s, addDays(s.date, amount))
-      return redraw()
-    },
-    'step-month'(s, { value }) {
-      if (value?.value === '-1') s.month = addDays(s.month + '-01', -1).slice(0, 7)
-      if (value?.value === '1') s.month = addDays(monthDates(s.month).at(-1), 1).slice(0, 7)
-      return redraw()
-    },
     'jump-day'(s, { value }) {
       switchDate(s, value.date)
       return open(s, 'daily')
@@ -718,36 +876,32 @@ export function mountGoPanel(ctx, api, today) {
       switchDate(s, value.date)
       return open(s, 'weekly')
     },
-    'note-kind'(s, { value }) {
-      s.ai = value?.value === 'ai'
-      return redraw()
-    },
     'save-day': updateDay,
     async 'editor-page'(s, { value }) {
-      const editor = await currentEditor(s)
+      const editor = await currentEditor(s, value?.organized === true)
       const page = value?.page
       if (Number.isSafeInteger(page) && page > 0 && page <= editor.pages.length) editor.page = page
       return redraw()
     },
-    async 'editor-add'(s) {
-      const editor = await currentEditor(s)
+    async 'editor-add'(s, { value }) {
+      const editor = await currentEditor(s, value?.organized === true)
       editor.pages.push('')
       editor.page = editor.pages.length
       return redraw()
     },
-    async 'reload-day'(s) {
-      s.editors.delete((await dayEditor(s)).key)
+    'reload-day'(s, { value }) {
+      s.editors.delete(dayKey(s, value?.organized === true))
       s.notice = '已载入文件中的版本'
       return redraw()
     },
-    async 'overwrite-day'(s) {
-      const entry = await dayEditor(s)
+    async 'overwrite-day'(s, { value }) {
+      const entry = await dayEditor(s, false, value?.organized === true)
       if (!entry.conflict) return
       await saveDay(s, entry, true)
       return redraw()
     },
     async 'pick-image'(s) {
-      if (s.page.name !== 'daily' || s.ai || typeof go.readPickedFile !== 'function') return
+      if (s.page.name !== 'daily' || typeof go.readPickedFile !== 'function') return
       const entry = await dayEditor(s)
       s.picker = { key: entry.key, entry }
       return { type: 'pickImage', action: 'picked-image', maxFiles: 4 }
@@ -857,8 +1011,11 @@ export function mountGoPanel(ctx, api, today) {
       if (!draft || draft.token !== event.value?.token || draft.page !== event.value.page) return
       draft.name = formText(event, 'name', 60)
       draft.pages[draft.page - 1] = formText(event, 'body', EDIT_SIZE)
-      const saved = await call(s, '/template/save', { name: draft.name, body: draft.pages.join('') })
+      const saved = await call(s, '/template/save', {
+        name: draft.name, body: draft.pages.join(''), original: draft.original, expected: draft.expected,
+      })
       s.template = 'custom:' + saved.name
+      if (s.back.at(-1)?.name === 'template') s.back.pop()
       s.page = { name: 'template', id: s.template }
       s.notice = '模板已保存'
       return redraw()
@@ -883,6 +1040,7 @@ export function mountGoPanel(ctx, api, today) {
       return lookupHistory(s)
     },
     memory(s, { value }) { s.memory = value?.value === true },
+    'include-today'(s, { value }) { s.includeToday = value?.value === true },
     'discussion-scope'(s, { value }) {
       if (!REFLECTION_SCOPES.some(([scope]) => scope === value?.value) || !s.chat?.id) return
       s.reflectionScopes ??= {}
@@ -893,24 +1051,39 @@ export function mountGoPanel(ctx, api, today) {
       const mode = chatMode(s)
       newChat(s, mode)
       s.images = []
+      const outcome = s.page.name === mode ? redraw() : returnTo(s, mode)
+      delete s.page.before
+      delete s.page.newer
       s.page.part = 1
-      return s.page.name === mode ? redraw() : returnTo(s, mode)
+      return outcome
     },
     async 'chat-select'(s, { value }) {
       const mode = chatMode(s)
       const conversation = (await thread(s, mode)).conversations.find(({ id }) => id === value?.id)
       if (!conversation) throw new Error('这段对话已不可用')
       s.threads[mode] = conversation.id
-      s.chatTurn = 0
       if (mode === 'chat') switchDate(s, conversation.lastDate)
       const outcome = returnTo(s, mode)
+      delete s.page.newer
+      delete s.page.before
       s.page.part = 1
       return outcome
     },
-    'chat-turn'(s, { value }) {
-      if (Number.isSafeInteger(value?.offset) && value.offset >= 0 &&
-          value.offset < (s.chat?.turns.length ?? 0)) s.chatTurn = value.offset
-      s.page.part = 1
+    'chat-older'(s, { value }) {
+      if (s.chat?.turns.some(({ id }) => id === value?.before)) {
+        s.page.newer ??= []
+        s.page.newer.push(s.page.before)
+        s.page.before = value.before
+      }
+      return redraw()
+    },
+    'chat-newer'(s) {
+      s.page.before = s.page.newer?.pop()
+      return redraw()
+    },
+    'chat-latest'(s) {
+      delete s.page.newer
+      delete s.page.before
       return redraw()
     },
     'chat-images'(s, { value }) {
@@ -925,6 +1098,7 @@ export function mountGoPanel(ctx, api, today) {
       return redraw()
     },
     'chat-draft'(s, event) {
+      if (event.value?.date && event.value.date !== s.date) return
       if (event.value?.id === s.chat?.id) draftOf(s, s.chat.id).text = formText(event, 'prompt', EDIT_SIZE)
     },
     'chat-part'(s) {
@@ -936,18 +1110,79 @@ export function mountGoPanel(ctx, api, today) {
       draft.text = ''
       return redraw()
     },
-    'chat-send'(s, event) { return sendChat(s, event.value?.id, formText(event, 'prompt', EDIT_SIZE, true)) },
-    'chat-daily'(s) { return sendChat(s, s.chat?.id, '请整理当天已经记录的学习和工作内容，保留重要事实、数据和下一步。', false) },
-    'save-reply'(s) {
-      if (!s.turn) return
-      const body = s.turn.task || s.turn.reviewThread
-        ? archiveTaskNote(`## ${s.turn.reviewThread || s.turn.task?.type === 'review' ? '工作复盘' : '任务查找'}\n\n${s.turn.reply}`)
-        : s.turn.reply
-      return appendNote(s, body)
+    'chat-web-search'(s, { value }) {
+      if (s.webSearchAvailable && value?.id === s.chat?.id) s.online.set(value.id, value.value === true)
     },
-    async 'save-transcript'(s) {
-      const result = await call(s, '/chat/transcript', { id: s.chat?.id })
-      return appendNote(s, result.content)
+    'chat-send'(s, event) {
+      if (event.value?.date && event.value.date !== s.date) return { toast: '日期已切换，请核对后再发送' }
+      const online = event.value?.values?.['data.webSearch'] ?? s.online.get(event.value?.id)
+      return sendChat(s, event.value?.id, formText(event, 'prompt', EDIT_SIZE, true), online)
+    },
+    'chat-summary'(s) {
+      if (s.page.name !== 'chat' || !s.chat?.turns.length || s.page.before) return
+      const key = chatDraftKey(s)
+      const values = { root: s.root, date: s.date, id: s.chat.id, ...s.model }
+      return start(s, '正在整理这次对话…', () => api('/chat/journal-summary', values), (result) => {
+        s.chatDrafts.set(key, result)
+        if (s.page.name === 'chat' && chatDraftKey(s) === key) s.page.part = 1
+        return '整理稿已生成，可以选择加入当天整理记录'
+      })
+    },
+    'chat-summary-add'(s) {
+      const key = chatDraftKey(s)
+      const draft = s.chatDrafts.get(key)
+      if (!draft) return
+      const editorKey = dayKey(s, true)
+      if (s.editors.get(editorKey)?.dirty) throw new Error('请先保存当天整理记录的改动')
+      const values = { root: s.root, date: s.date, content: draft.content }
+      return start(s, '正在加入整理记录…', () => api('/journal/organized/add', values), (result) => {
+        if (!s.editors.get(editorKey)?.dirty) s.editors.delete(editorKey)
+        s.chatDrafts.delete(key)
+        return result.unchanged ? '这份整理稿已经加入过了' : `已加入 ${values.date} 的整理记录`
+      })
+    },
+    'chat-summary-cancel'(s) {
+      s.chatDrafts.delete(chatDraftKey(s))
+      s.notice = ''
+      return redraw()
+    },
+    'chat-source'(s, { value }) {
+      const source = s.chat?.turns.find(({ id }) => id === value?.id)?.webSources?.[value.index]
+      if (source?.url?.startsWith('https://')) return { link: source.url }
+    },
+    'organized-review'(s) {
+      const key = dayKey(s, true)
+      if (s.editors.get(key)?.dirty) throw new Error('请先保存当天整理记录的改动')
+      const values = { root: s.root, date: s.date, ...s.model }
+      return start(s, 'AI 正在归并整理记录…', () => api('/journal/organized/review', values), (result) => {
+        s.organizedDrafts.set(key, result)
+        if (s.page.name === 'daily' && dayKey(s, true) === key) s.page.part = 1
+        return '归并稿已生成，可以选择采用'
+      })
+    },
+    'organized-adopt'(s) {
+      const key = dayKey(s, true)
+      const draft = s.organizedDrafts.get(key)
+      if (!draft) return
+      if (s.editors.get(key)?.dirty) throw new Error('请先保存当天整理记录的改动')
+      const values = { root: s.root, date: s.date, content: draft.content, expected: draft.expected }
+      return start(s, '正在保存整理记录…', () => api('/save/ai', values), () => {
+        if (!s.editors.get(key)?.dirty) s.editors.delete(key)
+        s.organizedDrafts.delete(key)
+        return '已采用整理结果，可以并入实际记录'
+      })
+    },
+    'organized-cancel'(s) {
+      s.organizedDrafts.delete(dayKey(s, true))
+      s.notice = ''
+      return redraw()
+    },
+    'organized-merge'(s) { return mergeDay(s) },
+    'merge-confirm'(s) { return mergeDay(s, true) },
+    'merge-cancel'(s) {
+      delete s.page.comparison
+      s.notice = ''
+      return redraw()
     },
     async 'chat-title'(s, event) {
       if (event.value?.id !== s.threads[chatMode(s)]) return
@@ -970,9 +1205,16 @@ export function mountGoPanel(ctx, api, today) {
       if (job.target === 'chat') {
         if (s.threads[job.mode] !== job.value) throw new Error('请选择当前对话后再删除')
         await call(s, '/chat/delete', { id: job.value })
-        s.prompts.delete(job.value)
+        for (const key of s.prompts.keys()) {
+          const [root, id] = JSON.parse(key)
+          if (root === s.root && id === job.value) s.prompts.delete(key)
+        }
+        for (const key of s.chatDrafts.keys()) {
+          const [root, , id] = JSON.parse(key)
+          if (root === s.root && id === job.value) s.chatDrafts.delete(key)
+        }
         delete s.threads[job.mode]
-        s.chatTurn = 0
+        s.online.delete(job.value)
       } else if (job.target === 'template') {
         await call(s, '/template/delete', { name: job.value })
         if (s.template === 'custom:' + job.value) s.template = ''
@@ -980,8 +1222,8 @@ export function mountGoPanel(ctx, api, today) {
       } else if (job.target === 'restore') {
         await call(s, '/history/restore', { name: job.ref, id: job.revision, expected: job.expected })
         for (const [key] of s.editors) {
-          const [root, date, ai] = JSON.parse(key)
-          if (root === s.root && dayFileName(date, ai) === job.ref) s.editors.delete(key)
+          const [root, date, organized] = JSON.parse(key)
+          if (root === s.root && dayFileName(date, organized) === job.ref) s.editors.delete(key)
         }
         s.page = { name: 'history-document', ref: job.ref }
         s.back.pop()
@@ -1002,6 +1244,23 @@ export function mountGoPanel(ctx, api, today) {
         s.page = { name: 'history-document', ref: job.ref }
         s.notice = message
         return redraw()
+      } else if (job.target === 'delete-document') {
+        const root = s.root
+        const history = s.history
+        return start(s, '正在删除记录及备份…', async () => {
+          const result = await api('/history/delete-document', { root, name: job.ref, expected: job.expected })
+          const records = await api('/history', { root, ...history }).catch(() => null)
+          return { result, records }
+        }, ({ result, records }) => {
+          for (const [key] of s.editors) {
+            const [savedRoot, date, organized] = JSON.parse(key)
+            if (savedRoot === root && dayFileName(date, organized) === job.ref) s.editors.delete(key)
+          }
+          if (s.root === root && s.history === history) s.historyResults = records
+          if (s.page === job) returnTo(s, 'history')
+          return result.cleanupPending ? '记录已移出历史，部分临时文件仍待清理'
+            : `已删除记录及 ${result.backupCount} 份备份`
+        })
       } else if (job.target === 'goal') {
         return saveGoal(s, job.index, job.version, null)
       }

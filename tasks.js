@@ -194,7 +194,7 @@ async function matchingRecords(folder, request) {
         }
       } else {
         text = withoutEvidenceAppendices(displayDocument(await readEntry(folder, item.name)))
-        if (item.kind === 'daily-ai') text = withoutTaskArchives(text)
+        if (item.kind === 'daily-ai' || item.kind === 'journal') text = withoutTaskArchives(text)
         text = text.trim()
       }
       if (!text) return null
@@ -257,13 +257,15 @@ function broadSelection(records, range) {
 }
 
 export async function taskEvidence(folder, request) {
-  const records = await matchingRecords(folder, request)
+  const matching = await matchingRecords(folder, request)
+  const records = request.type === 'review' ? matching.filter(({ kind }) => kind !== 'daily-ai') : matching
   const chosen = request.query ? records.slice(0, 22) : broadSelection(records, request.range)
   const { start, end, label } = request.range
   const scopeText = start ? `${label}（${start} 至 ${end}）` : label
   const selected = chosen.map((item) => ({
     name: item.name, text: item.text,
-    label: start && (item.start < start || item.end > end)
+    label: item.kind === 'daily-ai' ? `${item.name}（待并入整理记录）`
+      : start && (item.start < start || item.end > end)
       ? `${item.name}（跨期，文件覆盖 ${item.start} 至 ${item.end}）` : item.name,
   }))
   const counts = records.reduce(({ tasks, completed }, item) => ({

@@ -6,32 +6,42 @@ against the evidence you've saved.
 
 ## 在 DSH Go 安装
 
-在 DSH Go 的「设置 → 插件 → 插件市场」搜索 **工作日志与周报**
-（包名 dsh-weekly-goal），安装或更新到本机引擎。
-
 在 Android 的 DSH Go 切到本机引擎，打开「设置 → 插件 → 已安装 → 从本地导入」，
-选择 `dsh-weekly-goal-0.7.1.tgz`。
+选择 `dsh-weekly-goal-0.8.1.tgz`。已有插件可在同一个引擎工作区升级。
 
 在聊天输入框旁点 **＋ → 周报**，选择每日日志、AI 对话、周报或月报与目标，
-进入对应页面。切换工作区和历史版本在「管理」。打开某个备份后，可选择恢复
-或删除，并核对版本时间。升级已加载的版本时，在引擎页重启一次。
+进入对应页面。日、周、月都直接选择日期。切换工作区和历史记录在「管理」。
+历史详情可以恢复或删除选中的备份，也可以选择「删除记录及全部备份」，
+核对文件名和备份数量后确认。升级已加载的版本时，在引擎页重新加载插件。
 
 使用支持原生表单的 DSH Go 版本。Android 的相册选图需要 App 和桥接都支持
 `files`。日志、整理记录、附件、对话、报告和备份写入当前引擎工作区的
 `周报/`。手机本机引擎使用手机上的工作区，可将现有 `周报/` 目录复制到
 该工作区来沿用记录。
 
-原生界面提供日志编辑和自动保存、选图和 AI 读图、独立的查任务与复盘、
-对话管理、周报和月报、模板、月度目标、原文与历史版本恢复。较长的正文分页
-编辑。完整大图和附件下载可在同一插件的 DSH Web 界面使用。
+AI 对话按时间连续显示，较长的对话可以打开更早的消息。在对话页展开
+「当天实际记录」或「当天整理记录」，可以边聊边核对。
+在「周报 → 周报模板」选择一份模板，点击「编辑模板」，改完点「保存并预览」。
+编辑内置模板会保存为自定义副本。较长的正文分页编辑。
+
+## 0.8.1 的记录流程
+
+- 桌面和 Web 把「实际记录」与「整理记录」并排显示，窄屏会自动上下排列。两栏分别保存。
+- 在「AI 对话」里选择记入日期，再点「整理这次对话」。只整理该日期在当前会话中的对话。长对话会分段提炼再汇总，预览会显示轮次和分段数。确认「加入整理记录」后才写入当天的整理稿。
+- 在每日日志里，可以直接并入，也可以先用 AI 再整理。原文与整理稿有重叠或修改时会提示核对。桌面和 Web 可以直接编辑要追加的部分，手机可保留原记录，改好整理稿再操作。重复点击同一份整理稿不会再次追加完整内容。
+- 「模型与参考记录」可以分别控制是否参考当天记录、是否使用工作区近期记录。查任务和联网搜索分开处理。公开网页搜索由 DSH 提供，默认关闭。
+- 打开模板预览时会带入所选周的起止日期，保存时保留原模板的占位符。同一内置模板可以生成多个独立副本。
 
 ## What you get
 
 - A **周报** icon in the sidebar opens **工作日志**. The tabs open the daily
   journal, AI chat, weekly report, and monthly report and goals in that order.
-- The daily view autosaves your original notes and your AI-assisted notes for
-  the selected day. Paste or drop images into the original notes. Both editors
-  accept free-form Markdown.
+- The daily view autosaves **实际记录** (daily journal) and **整理记录** (staged
+  notes) separately for the selected day. Both accept free-form Markdown.
+  Paste or drop images into the daily journal. Weekly and monthly reports read
+  the daily journal. Click **并入实际记录** to include staged notes there.
+  **用 AI 再整理** previews a consolidated draft. **采用整理结果** updates the
+  staged notes, which you can then merge into the journal.
 - A **生成周报** button in the weekly view, and an agent tool
   `weekly_report_summarize` for when you would rather just say "总结本周" in the
   conversation. Both run the same code and write the same file.
@@ -43,14 +53,18 @@ against the evidence you've saved.
 - Report citations open the source journal, report, or data file inside the
   panel. New monthly reports and goal reviews include a **资料来源** list.
   The source preview opens the current file and links to its version history.
-- Open **管理 → 历史记录** to search journal entries,
+- Open **历史记录** beside the workspace picker to search journal entries,
   reports, evaluations, and backups. Filter by month or type, select a version
   to preview, then choose **恢复此版本** or **删除此备份**. Restoring backs up the
-  current version first. A cleared journal entry appears while it has a saved backup.
+  current version first. Choose **删除记录及全部备份** to delete the selected file
+  and its managed backups together. A cleared journal entry appears while it
+  has a saved backup.
 - **AI 对话** has its own tab with a conversation picker and a **新对话** button.
-  Conversations are saved by workspace. **存入整理记录** saves one reply and
-  **存整段对话** saves the transcript to the selected day's notes.
-  Press Enter to send and Shift + Enter to insert a line break.
+  Conversations are saved by workspace. **整理这次对话** creates a separate
+  draft using messages from the selected date. **加入整理记录** appends that
+  draft to the day's staged notes. Open the record panels above the conversation
+  to see the selected day's journal. On the web, press Enter to send and
+  Shift + Enter to insert a line break.
   **管理对话** lets you rename a conversation or ask the selected model to
   suggest a title from its messages. Edit the suggestion before saving it.
   **删除对话** moves the conversation files to the workspace's local trash
@@ -67,14 +81,16 @@ against the evidence you've saved.
   asking what might have gone wrong. The AI helps examine the causes, discuss
   the evidence and find a practical next step. **参考记录（可选）** adds records
   from a period such as this week, this month or this year. The default uses
-  the conversation. Reopen an earlier review or save its replies to the day's
-  AI notes.
+  the conversation. You can reopen earlier reviews.
+- **联网搜索** is off by default. With DSH web search configured, turning it on
+  lets AI chat or a review look up public pages using the current message.
+  Workspace journals and prior messages stay out of the search query.
 
 ## Files it writes
 
 ```
 <workspace>/周报/2026-11-20.md           original daily notes
-<workspace>/周报/2026-11-20 AI 整理.md    AI notes saved for the day
+<workspace>/周报/2026-11-20 AI 整理.md    staged notes for the day
 <workspace>/周报/2026-W47 总结.md        one file per week, generated
 <workspace>/周报/2026-W47 评价.md        weekly review
 <workspace>/周报/2026-11 月报.md          monthly report
@@ -88,8 +104,9 @@ against the evidence you've saved.
 ```
 
 An AI request sends relevant excerpts and selected images to the configured DSH
-model. Chat uses the current day's original and AI notes and the latest eight
-exchanges in the selected conversation. The optional context includes up to 14
+model. Chat uses the latest eight exchanges in the selected conversation and can
+include the selected day's original and staged notes. Summarizing a conversation
+uses all exchanges recorded on that date, in multiple model calls if necessary. The optional context includes up to 14
 days of notes, three weekly reports, the previous month's report, and the
 selected month's goals. Dedicated review conversations use the period's
 records when you select **参考记录（可选）**. A broad period uses a selection of
@@ -150,9 +167,11 @@ The weekly view has two optional pickers under **模型与模板**:
 
 ### Your own templates
 
-Open **模型与模板** next to the report. That opens a small manager where
-you can create, edit and delete templates without leaving the panel. Every
-template is a Markdown file under `<workspace>/周报/模板/<名字>.md`, so you can
+Open **模型与模板** in the weekly view. Select a template and click **编辑所选模板**.
+The Markdown editor appears on the left and the rendered preview updates on the
+right. In a narrow window the preview sits below the editor. An edit to a
+built-in template starts a custom copy. Every custom template is a Markdown
+file under `<workspace>/周报/模板/<名字>.md`, so you can
 also write one by hand with any editor and it will show up in the picker as
 `custom:<名字>`; a template is picked by name, and a blank file is not offered
 because it would produce nothing.
@@ -198,6 +217,7 @@ DeepSeek Harness with the web surface (the panel needs `webServer`) and the tool
 registry (the summarize tool needs `tools`). Either surface alone still works:
 without `webServer` the tool is still available, and without `tools` the panel is
 still available.
+
 ## Appearance
 
 The panel derives its surfaces, borders and selection highlights from DSH

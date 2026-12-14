@@ -1,6 +1,6 @@
 {
   "name": "dsh-weekly-goal",
-  "version": "0.7.1",
+  "version": "0.8.1",
   "description": "Workspace journal, weekly and monthly reports, and AI-assisted goal reviews.",
   "type": "module",
   "main": "index.js",

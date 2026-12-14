@@ -29,11 +29,13 @@ window.__ModuleLoader__.load({
   --wr-ink: var(--dsw-alias-label-primary);
   --wr-muted: var(--dsw-alias-label-secondary);
   --wr-blue: var(--dsw-alias-state-business-primary);
-  --wr-accent: color-mix(in srgb, var(--wr-blue) 63%, var(--wr-ink));
-  --wr-page: color-mix(in srgb, var(--wr-blue) 4%, var(--wr-base));
+  --wr-accent: color-mix(in srgb, var(--wr-blue) 65%, var(--wr-ink));
+  --wr-solid: color-mix(in srgb, var(--wr-blue) 78%, var(--wr-ink));
+  --wr-violet: color-mix(in srgb, var(--wr-blue) 76%, var(--wr-error));
+  --wr-page: color-mix(in srgb, var(--wr-blue) 3.5%, var(--wr-base));
   --wr-soft: color-mix(in srgb, var(--wr-blue) 8%, var(--wr-base));
   --wr-selected: color-mix(in srgb, var(--wr-blue) 15%, var(--wr-base));
-  --wr-line: color-mix(in srgb, var(--wr-ink) 15%, var(--wr-base));
+  --wr-line: color-mix(in srgb, var(--wr-ink) 11%, var(--wr-base));
   --wr-error: var(--dsw-alias-state-error-primary);
   --wr-success: var(--dsw-alias-state-success-primary);
   box-sizing: border-box;
@@ -51,12 +53,12 @@ window.__ModuleLoader__.load({
 }
 .wr-page *, .wr-page *::before, .wr-page *::after { box-sizing: border-box; }
 .wr-shell {
-  width: min(100%, 1100px);
+  width: min(100%, 1180px);
   margin-inline: auto;
-  padding: 30px clamp(16px, 3.5cqw, 38px) 44px;
+  padding: 26px clamp(16px, 3.5cqw, 38px) 24px;
 }
 .wr-page h1, .wr-page h2, .wr-page h3, .wr-page p { margin: 0; }
-.wr-page h1 { font-size: 27px; font-weight: 680; letter-spacing: -.025em; line-height: 1.2; }
+.wr-page h1 { font-size: 24px; font-weight: 680; letter-spacing: -.025em; line-height: 1.2; }
 .wr-page h2 { font-size: 19px; font-weight: 650; line-height: 1.35; }
 .wr-page h3 { font-size: 15px; font-weight: 650; }
 .wr-top, .wr-row, .wr-period, .wr-card-head, .wr-editor-menu, .wr-card-foot {
@@ -67,10 +69,12 @@ window.__ModuleLoader__.load({
   min-width: 0;
 }
 .wr-top { justify-content: space-between; gap: 18px; }
+.wr-top .wr-field { display: flex; align-items: center; }
+.wr-top .wr-select { width: min(250px, 53cqw); }
 .wr-nav {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 27px;
   border-bottom: 1px solid var(--wr-line);
   margin: 17px 0 22px;
   overflow-x: auto;
@@ -120,8 +124,8 @@ window.__ModuleLoader__.load({
 .wr-btn { padding: 5px 11px; cursor: pointer; white-space: nowrap; }
 .wr-btn:hover:not(:disabled), .wr-select:hover:not(:disabled) { background: var(--wr-soft); border-color: var(--wr-blue); }
 .wr-btn:disabled { cursor: default; opacity: .52; }
-.wr-btn-primary { background: var(--wr-selected); color: var(--wr-accent); border-color: color-mix(in srgb, var(--wr-blue) 50%, var(--wr-base)); font-weight: 640; }
-.wr-btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--wr-blue) 22%, var(--wr-base)); }
+.wr-btn-primary { background: var(--wr-solid); color: var(--wr-base); border-color: transparent; font-weight: 620; }
+.wr-btn-primary:hover:not(:disabled) { background: var(--wr-accent); border-color: transparent; }
 .wr-btn-quiet { background: transparent; border-color: transparent; color: var(--wr-muted); }
 .wr-btn-icon { min-width: 34px; font-size: 17px; line-height: 1; }
 .wr-page :is(button, textarea, input, select, a, summary):focus-visible { outline: 2px solid var(--wr-blue); outline-offset: 2px; }
@@ -134,40 +138,43 @@ window.__ModuleLoader__.load({
 .wr-metric {
   display: grid;
   align-content: center;
-  gap: 4px;
+  position: relative;
+  gap: 7px;
+  padding: 16px 18px;
   background: var(--wr-base);
   border: 1px solid var(--wr-line);
   border-radius: 10px;
-  padding: 11px 13px;
 }
-.wr-metric strong { font-size: clamp(14px, 2.3cqw, 21px); font-weight: 650; font-variant-numeric: tabular-nums; }
+.wr-metric strong { font-size: clamp(16px, 2.25cqw, 23px); font-weight: 650; font-variant-numeric: tabular-nums; }
 .wr-days {
   display: grid;
   grid-template-columns: repeat(7, minmax(48px, 1fr));
-  gap: 7px;
+  gap: 6px;
+  padding: 7px;
   overflow-x: auto;
-  padding: 2px;
-  margin: -2px;
+  background: var(--wr-base);
+  border: 1px solid var(--wr-line);
+  border-radius: 13px;
 }
 .wr-day {
   display: grid;
   justify-items: center;
-  gap: 3px;
-  padding: 8px 2px;
+  gap: 4px;
+  padding: 7px 2px;
   font: inherit;
+  line-height: 1.45;
   font-size: 12px;
   color: var(--wr-muted);
-  background: var(--wr-base);
-  border: 1px solid var(--wr-line);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 9px;
   cursor: pointer;
 }
-.wr-day strong { font-size: 16px; color: var(--wr-ink); font-weight: 600; line-height: 1.2; }
+.wr-day strong { font-size: 19px; color: var(--wr-ink); font-weight: 630; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .wr-day:hover { background: var(--wr-soft); }
-.wr-day[aria-pressed="true"] { border-color: var(--wr-blue); background: var(--wr-selected); color: var(--wr-accent); }
-.wr-day[aria-pressed="true"] strong, .wr-day[aria-current="date"] strong { color: var(--wr-accent); }
+.wr-day[aria-current="date"] strong { color: var(--wr-accent); }
 .wr-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--wr-success); }
-.wr-dot-empty { background: var(--wr-line); }
+.wr-dot-empty { opacity: 0; }
 .wr-segments { display: inline-flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--wr-soft); }
 .wr-segments button { min-height: 28px; background: transparent; border-color: transparent; padding: 3px 10px; color: var(--wr-muted); }
 .wr-segments button[aria-pressed="true"] { color: var(--wr-accent); background: var(--wr-base); border-color: var(--wr-line); font-weight: 620; }
@@ -228,34 +235,56 @@ window.__ModuleLoader__.load({
 .wr-markdown :is(th, td) { text-align: start; padding: 6px 9px; border: 1px solid var(--wr-line); min-width: 68px; }
 .wr-markdown th { background: var(--wr-soft); }
 .wr-markdown hr { border: none; border-top: 1px solid var(--wr-line); }
-.wr-settings { padding: 10px 16px; }
+.wr-settings { padding: 12px 16px; }
 .wr-settings summary { cursor: pointer; font-size: 13px; color: var(--wr-accent); }
 .wr-settings[open] summary { margin-bottom: 11px; }
-.wr-settings-grid { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 10px 14px; }
+.wr-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px 14px; }
 .wr-settings-grid > :only-child { grid-column: 1 / -1; }
 .wr-settings .wr-toggle { margin-top: 8px; }
-.wr-wknames { display: flex; flex-wrap: wrap; gap: 7px; }
-.wr-wk-link {
-  background: var(--wr-base);
-  min-width: 104px;
-  border: 1px solid var(--wr-line);
-  border-radius: 8px;
-  padding: 6px 9px;
-  display: grid;
-  gap: 2px;
+.wr-wknames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(120px,100%), 1fr)); gap: 8px; }
+.wr-wknames .wr-wk-link {
+  justify-content: space-between;
+  align-items: start;
+  flex-direction: column;
   text-align: start;
+  min-height: 69px;
+  gap: 5px;
+  padding: 10px 14px;
+  font-variant-numeric: tabular-nums;
 }
+.wr-wk-link strong { font-weight: 600; }
+.wr-wk-link .wr-muted { display: inline-flex; gap: 6px; align-items: center; }
+.wr-wk-link .wr-muted::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--wr-muted) 45%, transparent);
+}
+.wr-wk-link[data-ready="true"] .wr-muted::before { background: var(--wr-success); }
 .wr-wk-link:hover:not(:disabled) { background: var(--wr-soft); }
 .wr-goal { border: 1px solid var(--wr-line); border-radius: 8px; padding: 10px 12px; }
 .wr-goal .wr-field-input { width: 100%; }
 .wr-goal .wr-field + .wr-field { margin-top: 8px; }
 .wr-goal-actions { display: flex; justify-content: flex-end; }
-.wr-chat-scroll { max-height: min(450px, 56vh); overflow: auto; display: grid; gap: 12px; align-content: start; }
-.wr-turn { display: grid; gap: 8px; }
-.wr-chat-user { justify-self: end; max-width: 88%; padding: 8px 12px; border-radius: 10px 10px 3px 10px; background: var(--wr-selected); white-space: pre-wrap; overflow-wrap: anywhere; }
-.wr-chat-reply { max-width: min(92%, 760px); padding: 9px 12px; background: var(--wr-soft); border-radius: 10px 10px 10px 3px; }
-.wr-chat-label { display: block; margin-bottom: 5px; }
-.wr-chat-compose { display: grid; gap: 9px; padding: 12px 16px; border-top: 1px solid var(--wr-line); }
+.wr-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wr-thread-picker { min-width: 0; }
+.wr-chat-scroll {
+  height: clamp(200px, calc(100dvh - 530px), 680px);
+  overflow: auto;
+  overflow-anchor: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  padding-block: 16px;
+  align-content: start;
+}
+.wr-turn { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.wr-chat-user { justify-self: end; max-width: 88%; padding: 10px 15px; border-radius: 12px 12px 3px 12px; background: var(--wr-soft); white-space: pre-wrap; overflow-wrap: anywhere; }
+.wr-chat-reply { justify-self: start; max-width: min(92%, 760px); min-width: 0; padding: 10px 15px; background: var(--wr-page); border-radius: 12px 12px 12px 3px; }
+.wr-chat-label { display: block; margin-bottom: 5px; font-weight: 550; }
+.wr-chat-compose { display: grid; gap: 9px; padding: 12px 18px; border-top: 1px solid var(--wr-line); }
+.wr-chat-compose textarea { min-height: 72px; padding: 10px 12px; }
 .wr-chat-images { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .wr-chat-images label { max-width: 100%; overflow-wrap: anywhere; }
 .wr-chat-controls {
@@ -265,6 +294,12 @@ window.__ModuleLoader__.load({
   align-items: end;
 }
 .wr-chat-controls .wr-field-input { width: 100%; }
+.wr-chat-controls .wr-row { gap: 8px; }
+@container wr-panel (max-width: 780px) {
+  .wr-chat-controls { grid-template-columns: minmax(0, 1fr) minmax(140px, 170px); }
+  .wr-chat-controls > .wr-row { grid-column: 1 / -1; }
+  .wr-chat-scroll { height: clamp(235px, 36dvh, 480px); }
+}
 .wr-task-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(105px, 150px);
@@ -316,8 +351,6 @@ window.__ModuleLoader__.load({
 .wr-source-dialog.wr-chat-dialog { width: min(440px, calc(100% - 24px)); }
 .wr-btn-danger { color: var(--wr-error); border-color: var(--wr-error); }
 .wr-btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--wr-error) 9%, var(--wr-base)); border-color: var(--wr-error); }
-.wr-ai-panel { scroll-margin-top: 16px; }
-.wr-ai-panel .wr-journal .wr-textarea, .wr-ai-panel .wr-journal .wr-markdown { min-height: 145px; }
 .wr-fill { flex: 1 1 auto; }
 .wr-danger-text { color: var(--wr-error); }
 .wr-busy { cursor: progress; }
@@ -327,6 +360,14 @@ window.__ModuleLoader__.load({
 .wr-template-preview .wr-card-title { margin-bottom: 10px; }
 .wr-template-preview .wr-markdown { max-height: 360px; overflow: auto; }
 .wr-template-preview .wr-markdown h2 { font-size: 17px; }
+.wr-settings-grid > .wr-template-settings { display: contents; }
+.wr-template-settings > :not(.wr-field) { grid-column: 1 / -1; }
+.wr-settings-grid .wr-model { min-width: 0; }
+.wr-template-workbench { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.wr-template-workbench .wr-textarea { min-height: 310px; }
+@container (max-width: 640px) {
+  .wr-template-workbench { grid-template-columns: minmax(0, 1fr); }
+}
 .wr-evidence-index {
   margin-top: 18px;
   border-top: 1px solid var(--wr-line);
@@ -394,13 +435,13 @@ window.__ModuleLoader__.load({
 .wr-history-actions { align-items: end; }
 @container wr-panel (max-width: 650px) {
   .wr-shell { padding-top: 20px; }
-  .wr-top .wr-field { display: grid; }
   .wr-history-layout { grid-template-columns: 1fr; }
   .wr-history-results { max-height: 260px; }
   .wr-history-filters { grid-template-columns: 1fr 1fr; }
   .wr-history-filters > :first-child { grid-column: 1 / -1; }
-  .wr-chat-controls { grid-template-columns: minmax(0, 1fr) auto; }
-  .wr-chat-controls > :first-child { grid-column: 1 / -1; }
+  .wr-chat-controls { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+  .wr-chat-controls > .wr-field { display: flex; align-items: center; }
+  .wr-chat-controls > .wr-field span { flex-shrink: 0; }
   .wr-task-form { grid-template-columns: minmax(0, 1fr) minmax(84px, 105px); }
 }
 @container wr-panel (max-width: 420px) {
@@ -408,9 +449,113 @@ window.__ModuleLoader__.load({
   .wr-settings-grid { grid-template-columns: 1fr; }
   .wr-card-head, .wr-card-body, .wr-card-foot { padding-inline: 12px; }
   .wr-task-result { padding-inline: 12px; }
-  .wr-day strong { font-size: 14px; }
-  .wr-metric { padding: 8px; }
-  .wr-nav { gap: 13px; }
+}
+
+.wr-top h1, .wr-journal-title, .wr-nav button, .wr-btn, .wr-week-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.wr-top h1 { gap: 12px; }
+.wr-page svg { flex: 0 0 auto; }
+.wr-tile, .wr-brand {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--wr-soft);
+  color: var(--wr-accent);
+}
+.wr-brand { width: 38px; height: 38px; background: var(--wr-solid); color: var(--wr-base); }
+.wr-nav button { gap: 7px; font-weight: 520; min-height: 45px; }
+.wr-top-tools, .wr-journal-title { gap: 10px; }
+.wr-btn { justify-content: center; gap: 6px; font-weight: 520; }
+.wr-btn, .wr-select, .wr-day, .wr-nav button { transition: background-color .14s, color .14s, border-color .14s; }
+.wr-week-summary { gap: 12px; font-size: 12px; color: var(--wr-muted); flex-wrap: wrap; }
+.wr-week-summary strong { color: var(--wr-ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.wr-week-summary progress { width: 76px; height: 5px; border: 0; border-radius: 6px; overflow: hidden; accent-color: var(--wr-blue); }
+.wr-week-summary progress::-webkit-progress-bar { background: var(--wr-soft); }
+.wr-week-summary progress::-webkit-progress-value { background: var(--wr-blue); border-radius: 5px; }
+.wr-days, .wr-card, .wr-metric { box-shadow: 0 2px 6px color-mix(in srgb, var(--wr-ink) 3%, transparent); }
+.wr-day[aria-current="date"]:not([aria-pressed="true"]) { background: var(--wr-soft); color: var(--wr-accent); }
+.wr-day[aria-pressed="true"] { background: var(--wr-solid); color: var(--wr-base); border-color: transparent; }
+.wr-day[aria-pressed="true"] strong { color: inherit; }
+.wr-day[aria-pressed="true"] .wr-dot { background: currentColor; }
+.wr-journal-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; }
+.wr-journal-columns > .wr-card { display: flex; flex-direction: column; }
+.wr-journal-columns .wr-card-head { padding-block: 17px; }
+.wr-journal-columns .wr-card-title { gap: 2px; }
+.wr-journal-columns .wr-editor-menu { padding: 12px 17px 0; }
+.wr-journal-columns .wr-journal { flex: 1 0 auto; display: flex; flex-direction: column; padding: 8px 17px 14px; }
+.wr-journal-columns .wr-journal :is(.wr-textarea, .wr-markdown) {
+  flex: 1; min-height: clamp(200px, 31vh, 480px); padding: 10px 2px;
+  background: transparent; font-size: 14px; line-height: 1.9;
+}
+.wr-journal-columns .wr-journal .wr-textarea:focus-visible { outline: 0; }
+.wr-journal-columns > .wr-card:focus-within { border-color: color-mix(in srgb, var(--wr-blue) 50%, var(--wr-line)); }
+.wr-journal-columns .wr-journal.wr-dragging .wr-textarea { background: var(--wr-soft); border-color: var(--wr-accent); }
+.wr-journal-columns .wr-card-foot { padding-block: 11px; min-height: 59px; }
+.wr-journal-columns .wr-card-body:empty { display: none; }
+.wr-journal-columns .wr-card-body:has(> .wr-comparison) { padding-top: 0; }
+.wr-organized .wr-tile { background: color-mix(in srgb, var(--wr-violet) 11%, var(--wr-base)); color: var(--wr-violet); }
+.wr-organized .wr-card-foot { gap: 7px; }
+.wr-organized .wr-card-foot .wr-btn { flex: 1 0 auto; }
+.wr-empty-journal { flex: 1; display: grid; justify-items: center; align-content: center; gap: 9px; padding: 22px 8px; text-align: center; }
+.wr-empty-journal .wr-tile { width: 44px; height: 44px; border-radius: 15px; }
+.wr-empty-journal p { font-size: 13px; color: var(--wr-muted); }
+.wr-empty-journal .wr-btn { color: var(--wr-accent); }
+.wr-comparison { background: var(--wr-soft); padding: 14px; border-radius: 10px; }
+.wr-comparison summary { cursor: pointer; font-weight: 600; }
+.wr-comparison .wr-markdown { max-height: 250px; overflow: auto; }
+.wr-save { font-size: 12px; padding: 4px 8px; border-radius: 7px; background: var(--wr-page); }
+.wr-save[data-state="saved"] { color: color-mix(in srgb, var(--wr-success) 72%, var(--wr-ink)); background: color-mix(in srgb, var(--wr-success) 8%, var(--wr-base)); }
+.wr-save:is([data-state="error"], [data-state="read-error"], [data-state="conflict"]) { color: var(--wr-error); }
+.wr-save[data-state="saving"], .wr-save[data-state="pending"] { color: var(--wr-accent); }
+.wr-metric svg { position: absolute; top: 16px; right: 16px; color: var(--wr-accent); }
+.wr-metric:first-child { background: linear-gradient(125deg,var(--wr-base),var(--wr-soft)); }
+.wr-chat-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.wr-chat-tools > details { flex: 1 1 auto; }
+.wr-chat-tools > details[open] { flex-basis: 100%; }
+.wr-chat-tools .wr-toggle + .wr-toggle { margin-inline-start: 16px; }
+.wr-chat-tools .wr-settings { padding: 10px 14px; box-shadow: none; }
+.wr-toggle { cursor: pointer; }
+.wr-template-workbench .wr-template-preview { background: var(--wr-page); padding: 16px; }
+.wr-template-workbench .wr-markdown { background: var(--wr-base); padding: 16px; border-radius: 8px; min-height: 320px; }
+.wr-template-workbench > section { min-width: 0; }
+.wr-textarea { overflow-wrap: anywhere; }
+.wr-page .wr-field:has(.wr-select), .wr-page .wr-field:has(.wr-field-input) { min-width: 0; }
+@container wr-panel (max-width: 850px) {
+  .wr-journal-columns { grid-template-columns: minmax(0, 1fr); }
+  .wr-journal-columns .wr-journal :is(.wr-textarea, .wr-markdown) { min-height: 160px; }
+  .wr-journal-columns .wr-organized .wr-journal :is(.wr-textarea, .wr-markdown) { min-height: 110px; }
+  .wr-journal-columns .wr-card-head { padding-block: 12px; }
+  .wr-week-summary progress { display: none; }
+}
+@container wr-panel (max-width: 650px) {
+  .wr-nav { gap: 0; justify-content: space-between; margin-block: 10px 16px; }
+  .wr-nav button { font-size: 13px; gap: 4px; }
+  .wr-week-summary { order: 3; flex-basis: 100%; }
+  .wr-week-summary progress { display: inline; }
+  .wr-top { gap: 12px; }
+  .wr-top-tools { flex: 1 0 100%; display: flex; }
+  .wr-top .wr-field { display: flex; flex: 1; }
+  .wr-top .wr-select { width: 100%; flex: 1; }
+  .wr-days { grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 5px; gap: 1px; }
+  .wr-day strong { font-size: 16px; }
+  .wr-day { padding: 5px 0; font-size: 11px; }
+  .wr-header-year, .wr-nav button svg { display: none; }
+  .wr-stack { gap: 12px; }
+  .wr-period-label h2 { font-size: 16px; }
+  .wr-metric { padding: 10px; }
+  .wr-metric .wr-muted { font-size: 11px; }
+  .wr-metric svg { display: none; }
+  .wr-chat-tools .wr-settings { padding: 9px 10px; }
+  .wr-chat-tools .wr-toggle + .wr-toggle { margin-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wr-btn, .wr-select, .wr-day, .wr-nav button { transition: none; }
 }
 `
 
@@ -420,7 +565,6 @@ window.__ModuleLoader__.load({
     const weekdays = ['日', '一', '二', '三', '四', '五', '六']
     const imagePath = /^附件\/\d{4}-\d{2}-\d{2}\/[a-f0-9]{64}\.(png|jpg|webp|gif)$/
     const attachmentPath = /^附件\/\d{4}-\d{2}-\d{2}\/[a-f0-9]{64}\.(png|jpg|webp|gif|csv|tsv|json|txt)$/
-    const AI_DRAFT = '帮我整理今天想记下来的内容。保留原意和有用的细节，按内容选择合适的写法。'
     const IMAGE_DRAFT = '帮我读一下选中的图片，把主要内容写成今天的记录。保留看得清的文字、信息和数据，标出看不清的地方。'
     const localFallback = new Map()
 
@@ -520,10 +664,10 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function useJournal(root, date, onSaved, ai = false) {
-      const key = `${NS}:${ai ? 'ai-draft' : 'draft'}:${JSON.stringify([root, date])}`
-      const entryPath = ai ? '/entry/ai' : '/entry'
-      const savePath = ai ? '/save/ai' : '/save'
+    function useJournal(root, date, onSaved, organized = false) {
+      const key = `${NS}:${organized ? 'ai-draft' : 'draft'}:${JSON.stringify([root, date])}`
+      const entryPath = organized ? '/entry/ai' : '/entry'
+      const savePath = organized ? '/save/ai' : '/save'
       const current = useRef(null)
       const onSavedRef = useRef(onSaved)
       onSavedRef.current = onSaved
@@ -562,7 +706,7 @@ window.__ModuleLoader__.load({
               persistDraft(record)
             }
             record.status = 'saved'
-            if (record.live) onSavedRef.current()
+            if (record.live) onSavedRef.current?.()
             return true
           } catch (error) {
             record.status = error.status === 409 ? 'conflict' : 'error'
@@ -662,8 +806,22 @@ window.__ModuleLoader__.load({
         }
       }
 
+      function forget() {
+        const record = current.current
+        if (record?.key === key) {
+          window.clearTimeout(record.timer)
+          record.text = record.saved
+          remember(key, '')
+        }
+        setReadAttempt((value) => value + 1)
+      }
+
       const shown = snapshot?.key === key ? snapshot : { status: 'loading', ready: false, text: '', error: '' }
-      return { ...shown, change, append, flush: () => flush(), resolveConflict, retry: () => setReadAttempt((value) => value + 1) }
+      return {
+        ...shown, change, append, flush: () => flush(), resolveConflict,
+        version: () => current.current?.key === key ? current.current.version : '',
+        retry: () => setReadAttempt((value) => value + 1), forget,
+      }
     }
 
     function Button({ children, variant = '', className = '', ...props }) {
@@ -763,7 +921,9 @@ window.__ModuleLoader__.load({
     function Markdown({ source, root, evidence = false }) {
       const openSource = React.useContext(SourceNavigation)
       const renderInline = (text) => inline(text, root, evidence ? openSource : null)
-      const lines = source.replace(/\r\n?/g, '\n').split('\n')
+      const lines = source.replace(/\r\n?/g, '\n')
+        .replace(/^<!-- (?:wr-merged-organized:[a-f0-9]{64}|\/wr-merged-organized) -->\n?/gm, '')
+        .split('\n')
       const blocks = []
       const cells = (line) => line.trim().replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim())
       const listLine = /^\s*(?:([-+*])|(\d+)[.)])\s+(.*)$/
@@ -876,15 +1036,48 @@ window.__ModuleLoader__.load({
           !groups.length && options.data.failures?.length ? h('p', { className: 'wr-muted' }, '模型目录暂不可用。') : null)
     }
 
-    function WeekPeriod({ date, today, move, choose }) {
+    const glyphs = {
+      daily: 'M5 3h12a2 2 0 0 1 2 2v15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM7 3v17m3-12h6m-6 4h4',
+      chat: 'M7 18l-4 3 1-5a8 8 0 0 1-1-4V9a6 6 0 0 1 6-6h6a6 6 0 0 1 6 6v3a6 6 0 0 1-6 6H7Zm1-7h.1m3.9 0h.1m3.9 0h.1',
+      weekly: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h5',
+      monthly: 'M3 20h18M5 16V9h3v7m3 0V4h3v12m3 0v-5h3v5',
+      history: 'M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v5l3 2',
+      photo: 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM3 17l5-5 4 4 4-5 5 6M16 8a1 1 0 1 0-2 0 1 1 0 1 0 2 0Z',
+      spark: 'M10 3c.8 6.4 2.6 8.2 9 9-6.4.8-8.2 2.6-9 9-.8-6.4-2.6-8.2-9-9 6.4-.8 8.2-2.6 9-9ZM19 2v5m-2.5-2.5h5',
+      pen: 'M14 5l5 5M4 20l4.5-1L21 6.5 17.5 3 5 15.5 4 20ZM14 20h7',
+      arrow: 'M4 12h16m-6-6 6 6-6 6',
+      merge: 'M6 20v-3a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V3m-4 4 4-4 4 4M6 4v3a5 5 0 0 0 2 4',
+      check: 'M5 12l4 4L19 6',
+    }
+
+    function Glyph({ name, size = 16 }) {
+      return h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none',
+        stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true, focusable: false }, h('path', { d: glyphs[name] }))
+    }
+
+    function JournalTitle({ organized, name, detail }) {
+      return h('div', { className: 'wr-journal-title' },
+        h('span', { className: 'wr-tile' }, h(Glyph, { name: organized ? 'spark' : 'pen', size: 18 })),
+        h('div', { className: 'wr-card-title' },
+          h('h3', null, name), h('span', { className: 'wr-meta wr-date' }, detail)))
+    }
+
+    function WeekPeriod({ date, today, move, choose, days }) {
+      const total = days?.reduce((sum, day) => sum + day.tasks, 0)
+      const complete = days?.reduce((sum, day) => sum + day.completed, 0)
       const start = mondayOf(date)
       const end = shiftDay(start, 6)
       return h('div', { className: 'wr-period' },
         h('div', { className: 'wr-period-label' },
           h('h2', { className: 'wr-date' }, `${shortDate(start)} – ${shortDate(end)}`),
-          h('span', { className: 'wr-muted' }, start.slice(0, 4) === end.slice(0, 4)
+          h('span', { className: 'wr-muted wr-header-year' }, start.slice(0, 4) === end.slice(0, 4)
             ? `${start.slice(0, 4)} 年${start === mondayOf(today) ? ' · 本周' : ''}`
             : `${start.slice(0, 4)} – ${end.slice(0, 4)} 年`)),
+        days ? h('div', { className: 'wr-week-summary' },
+          h('span', null, '已记录 ', h('strong', null, days.filter((day) => day.hasEntry).length), ' / 7 天'),
+          total ? h('span', null, '完成任务 ', h('strong', null, complete + ' / ' + total)) : null,
+          total ? h('progress', { value: complete, max: total, 'aria-label': '本周任务完成进度' }) : null) : null,
         h('div', { className: 'wr-row' },
           h(Button, { variant: 'icon', 'aria-label': '上一周', title: '上一周', onClick: () => move(-7) }, '‹'),
           h(Button, { variant: 'icon', 'aria-label': '下一周', title: '下一周', onClick: () => move(7) }, '›'),
@@ -892,9 +1085,10 @@ window.__ModuleLoader__.load({
     }
 
     function Metrics({ items }) {
-      return h('div', { className: 'wr-metrics' }, items.map(([label, value]) => h('div', {
+      return h('div', { className: 'wr-metrics' }, items.map(([label, value, icon]) => h('div', {
         className: 'wr-metric', key: label,
-      }, h('span', { className: 'wr-muted' }, label), h('strong', null, value))))
+      }, h('span', { className: 'wr-muted' }, label), h('strong', null, value),
+      icon ? h(Glyph, { name: icon, size: 18 }) : null)))
     }
 
     function DayStrip({ date, today, days, choose }) {
@@ -930,13 +1124,11 @@ window.__ModuleLoader__.load({
       const editable = journal.ready && journal.status !== 'conflict'
       return h('section', { className: 'wr-card', 'aria-label': '每日日志' },
         h('div', { className: 'wr-card-head' },
-          h('div', { className: 'wr-card-title' },
-            h('h3', null, `${shortDate(date)} · 周${weekdays[parseDate(date).getDay()]}`),
-            h('span', { className: 'wr-meta wr-date' }, `${date}.md`)),
+          h(JournalTitle, { name: '实际记录', detail: shortDate(date) + ' · 周' + weekdays[parseDate(date).getDay()] }),
           h(SaveStatus, { status: journal.status })),
         h('div', { className: 'wr-editor-menu' },
           h(Segments, { label: '日志模式', value: mode, items: [['edit', '编辑'], ['preview', '预览']], onChange: setMode }),
-          h(Button, { disabled: !editable || uploading, onClick: () => imageInput.current?.click() }, '插入图片'),
+          h(Button, { variant: 'quiet', disabled: !editable || uploading, onClick: () => imageInput.current?.click() }, h(Glyph, { name: 'photo' }), '插入图片'),
           h('input', {
             ref: imageInput, type: 'file', hidden: true, accept: 'image/png,image/jpeg,image/webp,image/gif',
             multiple: true, 'aria-label': '选择图片文件',
@@ -1017,22 +1209,28 @@ window.__ModuleLoader__.load({
           : h('p', { className: 'wr-note' }, empty))
     }
 
-    function TemplateSettings({ root, templates, selected, chooseTemplate, reload }) {
+    function TemplateSettings({ root, templates, selected, chooseTemplate, reload, start, end }) {
+      const renderDates = (body) => start && end ? body.replaceAll('<起止日期>', start + ' 至 ' + end) : body
       const [editing, setEditing] = useState(null)
       const [busy, setBusy] = useState(false)
       const [error, setError] = useState('')
       const [previewing, setPreviewing] = useState(false)
       const preview = useResource(previewing ? query('/template/preview', { root, id: selected }) : '')
-      async function open(name) {
+      async function open(id) {
         setError('')
-        if (!name) {
+        if (id === null) {
           setEditing({ original: '', name: '', body: '' })
           return
         }
         setBusy(true)
         try {
-          const item = await api(query('/template/get', { root, name }))
-          setEditing({ original: item.name, name: item.name, body: item.body })
+          if (id.startsWith('custom:')) {
+            const item = await api(query('/template/get', { root, name: id.slice(7) }))
+            setEditing({ original: item.name, name: item.name, body: item.body, expected: item.version })
+          } else {
+            const item = await api(query('/template/preview', { root, id }))
+            setEditing({ original: '', name: item.copyName || item.name + '副本', body: item.content })
+          }
         } catch (error) {
           setError(error.message)
         } finally {
@@ -1048,8 +1246,9 @@ window.__ModuleLoader__.load({
             await post('/template/delete', { root, name: editing.original })
             if (selected === `custom:${editing.original}`) chooseTemplate('')
           } else {
-            const result = await post('/template/save', { root, name: editing.name, body: editing.body })
+            const result = await post('/template/save', { root, ...editing })
             chooseTemplate(`custom:${result.name}`)
+            setPreviewing(true)
           }
           setEditing(null)
           reload()
@@ -1061,23 +1260,24 @@ window.__ModuleLoader__.load({
         }
       }
 
-      return h('div', { className: 'wr-stack' },
+      return h('div', { className: 'wr-stack wr-template-settings' },
         h(Field, { label: '周报模板' },
-          h('select', { className: 'wr-select', value: selected, onChange: (event) => chooseTemplate(event.target.value) },
+          h('select', { className: 'wr-select', value: selected, disabled: !!editing || busy,
+            onChange: (event) => chooseTemplate(event.target.value) },
             h('option', { value: '' }, '默认四段结构'),
             templates.map(({ id, name }) => h('option', { key: id, value: id }, name)))),
-        h('div', { className: 'wr-row' },
+        !editing ? h('div', { className: 'wr-row' },
           h(Button, { 'aria-expanded': previewing, onClick: () => setPreviewing(!previewing) }, previewing ? '收起模板预览' : '预览模板'),
-          h(Button, { disabled: busy, onClick: () => open('') }, '新建模板'),
-          ...templates.filter((item) => item.custom).map((item) =>
-            h(Button, { key: item.id, variant: 'quiet', disabled: busy, onClick: () => open(item.name) }, `编辑 ${item.name}`))),
-        previewing ? h('section', { className: 'wr-card wr-template-preview', 'aria-label': '模板预览' },
+          h(Button, { disabled: busy, onClick: () => open(selected) }, h(Glyph, { name: 'pen' }), '编辑所选模板'),
+          h(Button, { disabled: busy, onClick: () => open(null) }, '新建模板')) : null,
+        previewing && !editing ? h('section', { className: 'wr-card wr-template-preview', 'aria-label': '模板预览' },
           preview.error ? h(Notice, { error: true }, preview.error)
             : preview.data ? h(React.Fragment, null,
               h('div', { className: 'wr-card-title' }, h('strong', null, preview.data.name)),
-              h(Markdown, { source: preview.data.content }))
+              h(Markdown, { source: renderDates(preview.data.content) }))
               : h('p', { className: 'wr-muted' }, '正在读取模板…')) : null,
-        editing ? h('div', { className: 'wr-stack' },
+        editing ? h('div', { className: 'wr-template-workbench' },
+          h('section', { className: 'wr-stack', 'aria-label': '编辑模板' },
           h(Field, { label: '模板名称' }, h('input', {
             className: 'wr-field-input', value: editing.name, maxLength: 60,
             onChange: (event) => setEditing({ ...editing, name: event.target.value }),
@@ -1087,9 +1287,13 @@ window.__ModuleLoader__.load({
             onChange: (event) => setEditing({ ...editing, body: event.target.value }),
           })),
           h('div', { className: 'wr-row' },
-            h(Button, { variant: 'primary', disabled: busy || !editing.name.trim() || !editing.body.trim(), onClick: () => save(false) }, '保存模板'),
+            h(Button, { variant: 'primary', disabled: busy || !editing.name.trim() || !editing.body.trim(), onClick: () => save(false) }, h(Glyph, { name: 'check' }), '保存模板'),
             editing.original ? h(Button, { disabled: busy, onClick: () => save(true) }, '删除模板') : null,
-            h(Button, { variant: 'quiet', disabled: busy, onClick: () => setEditing(null) }, '取消'))) : null,
+            h(Button, { variant: 'quiet', disabled: busy, onClick: () => setEditing(null) }, '取消'))),
+          h('section', { className: 'wr-card wr-template-preview', 'aria-label': '模板实时预览' },
+            h('div', { className: 'wr-card-title' }, h('strong', null, '模板效果')),
+            editing.body.trim() ? h(Markdown, { source: renderDates(editing.body) })
+              : h('p', { className: 'wr-muted' }, '开始编辑后可在这里查看预览。'))) : null,
         error ? h(Notice, { error: true }, error) : null)
     }
 
@@ -1125,13 +1329,14 @@ window.__ModuleLoader__.load({
       const days = data?.days.filter((day) => day.hasEntry).length ?? 0
       return h('div', { className: 'wr-stack' },
         h(Metrics, { items: [
-          ['有日志', data ? `${days} / 7 天` : '—'],
-          ['已勾选任务', data ? `${completed} / ${tasks}` : '—'],
-          ['周报状态', data ? data.summary ? '已生成' : '待生成' : '—'],
+          ['记录天数', data ? `${days} / 7 天` : '—', 'daily'],
+          ['已勾选任务', data ? `${completed} / ${tasks}` : '—', 'check'],
+          ['周报状态', data ? data.summary ? '已生成' : '待生成' : '—', 'weekly'],
         ] }),
         error ? h(Notice, { error: true }, error) : null,
         h(ReportSettings, { options, settings }, h(TemplateSettings, {
           root, templates: options.data?.templates ?? [], selected: selection, chooseTemplate, reload: options.reload,
+          start: data?.start, end: data?.end,
         })),
         h(JobNotice, { job, tag }),
         h(ReportCard, {
@@ -1144,7 +1349,7 @@ window.__ModuleLoader__.load({
               setGenerated(result)
               reload()
             }),
-          }, data?.summary ? '重新生成周报' : '生成周报'),
+          }, h(Glyph, { name: 'spark' }), data?.summary ? '重新生成周报' : '生成周报'),
         }),
         h(ReportCard, {
           root, title: '周报评价', report: data?.review,
@@ -1261,9 +1466,9 @@ window.__ModuleLoader__.load({
             h(Button, { variant: 'icon', 'aria-label': '下个月', title: '下个月', onClick: () => choose(shiftMonth(month, 1)) }, '›'),
             h(Button, { variant: 'quiet', disabled: month === today.slice(0, 7), onClick: () => choose(today.slice(0, 7)) }, '回到本月'))),
         h(Metrics, { items: [
-          ['有日志', data ? `${data.journalDays} 天` : '—'],
-          ['已生成周报', data ? `${count} / ${data.weeks.length} 份` : '—'],
-          ['已保存目标', data ? `${data.goals.length} 个` : '—'],
+          ['记录天数', data ? `${data.journalDays} 天` : '—', 'daily'],
+          ['已生成周报', data ? `${count} / ${data.weeks.length} 份` : '—', 'weekly'],
+          ['已保存目标', data ? `${data.goals.length} 个` : '—', 'monthly'],
         ] }),
         h('div', { className: 'wr-row' },
           h(Segments, {
@@ -1277,7 +1482,7 @@ window.__ModuleLoader__.load({
             : h('div', { className: 'wr-stack' },
               h('div', { className: 'wr-wknames', role: 'group', 'aria-label': '当月各周的周报状态' },
                 data.weeks.map((week) => h(Button, {
-                  key: week.key, className: 'wr-wk-link', title: `${week.start} 至 ${week.end}`,
+                  key: week.key, className: 'wr-wk-link', 'data-ready': !!week.hasReport, title: `${week.start} 至 ${week.end}`,
                   onClick: () => openWeek(week.start),
                 }, h('strong', null, `${shortDate(week.start)}起`), h('span', { className: 'wr-muted' },
                   week.hasReview ? '已评价' : week.hasReport ? '有周报' : '待生成')))),
@@ -1289,32 +1494,92 @@ window.__ModuleLoader__.load({
                   variant: 'primary', disabled: !!job?.busy || (!count && !data.journalDays),
                   onClick: () => run(tag, '正在合并周报与当月日志…', () =>
                     post('/month/summarize', { root, month, ...settings.route }), reload),
-                }, data.summary ? '重新生成月报' : '生成月报'),
+                }, h(Glyph, { name: 'spark' }), data.summary ? '重新生成月报' : '生成月报'),
               })))
     }
 
-    function AiNotesView({ root, date, notes, openChat, panelRef }) {
-      const [mode, setMode] = useState('edit')
-      return h('section', { ref: panelRef, className: 'wr-card wr-ai-panel', 'aria-label': 'AI 整理记录' },
+    function OrganizedView({ root, date, journal, settings, job, tag, run, available, updated, openChat }) {
+      const [mode, setMode] = useState('preview')
+      const [draft, setDraft] = useState(null)
+      const [comparison, setComparison] = useState(null)
+      const [message, setMessage] = useState('')
+      const disabled = !available || !!job?.busy || !journal.ready || journal.status === 'conflict'
+
+      function reorganize() {
+        setMessage('')
+        run(tag, 'AI 正在归并整理记录…', () => post('/journal/organized/review', {
+          root, date, ...settings.route,
+        }), setDraft)
+      }
+
+      function adopt() {
+        run(tag, '正在保存整理记录…', () => post('/save/ai', {
+          root, date, content: draft.content, expected: draft.expected,
+        }), () => {
+          updated(`${date} AI 整理.md`)
+          setDraft(null)
+          setMessage('已采用整理结果，可以并入实际记录。')
+        })
+      }
+
+      function merge() {
+        setMessage('')
+        run(tag, '正在核对整理记录…', () => post('/journal/organized/merge', {
+          root, date, expected: comparison?.expected ?? journal.version(),
+          actualVersion: comparison?.actualVersion, addition: comparison?.addition,
+        }), (result) => {
+          if (result.review) {
+            setComparison(result)
+            return
+          }
+          setComparison(null)
+          updated(result.name)
+          setMessage(result.unchanged ? '这些内容已在实际记录中。' : '已并入 ' + shortDate(date) + ' 的实际记录。')
+        })
+      }
+
+      return h('section', { className: 'wr-card wr-organized', 'aria-label': '整理记录' },
         h('div', { className: 'wr-card-head' },
-          h('div', { className: 'wr-card-title' },
-            h('h3', null, 'AI 整理记录'),
-            h('span', { className: 'wr-meta wr-date' }, `${date} AI 整理.md`)),
-          h(SaveStatus, { status: notes.status })),
+          h(JournalTitle, { name: '整理记录', organized: true, detail: '确认并入后用于周报和月报' }),
+          h(SaveStatus, { status: journal.status })),
         h('div', { className: 'wr-editor-menu' },
-          h(Segments, { label: '整理记录模式', value: mode,
-            items: [['edit', '编辑'], ['preview', '预览']], onChange: setMode }),
-          h(Button, { onClick: openChat }, '打开 AI 对话')),
+          h(Segments, { label: '整理记录模式', value: mode, items: [['preview', '预览'], ['edit', '编辑']], onChange: setMode })),
         h('div', { className: 'wr-journal' },
           mode === 'edit' ? h('textarea', {
-            className: 'wr-textarea', value: notes.text, disabled: !notes.ready,
-            'aria-label': '当天 AI 整理记录', spellCheck: false,
-            placeholder: notes.ready ? '可以在这里补写，也可以从 AI 对话把想保留的内容存进来。' : '正在读取整理记录…',
-            onChange: (event) => notes.change(event.target.value),
-            onBlur: () => notes.flush(),
-          }) : notes.text.trim() ? h(ReportedMarkdown, { root, source: notes.text })
-            : h('p', { className: 'wr-note' }, '当天还没有整理记录。'),
-          h(JournalError, { journal: notes })))
+            className: 'wr-textarea', value: journal.text, disabled: !journal.ready, spellCheck: false,
+            'aria-label': '当天整理记录', placeholder: '编辑已经加入的整理内容',
+            onChange: (event) => journal.change(event.target.value), onBlur: () => journal.flush(),
+          }) : journal.text.trim() ? h(ReportedMarkdown, { root, source: journal.text })
+            : journal.ready ? h('div', { className: 'wr-empty-journal' },
+              h('span', { className: 'wr-tile' }, h(Glyph, { name: 'spark', size: 24 })),
+              h('p', null, '当天还没有整理记录。'),
+              h(Button, { variant: 'quiet', onClick: () => openChat() }, '去 AI 对话整理', h(Glyph, { name: 'arrow' })))
+              : h('p', { className: 'wr-note' }, '正在读取整理记录…'),
+          h(JournalError, { journal })),
+        h('div', { className: 'wr-card-body wr-stack' },
+          h(JobNotice, { job, tag }),
+          message ? h(Notice, null, message) : null,
+          comparison ? h('section', { className: 'wr-comparison wr-stack', 'aria-label': '核对并入内容' },
+            h('h3', null, '核对并入内容'),
+            h('p', { className: 'wr-muted' }, '两份记录有差异。请核对数字，确认后只追加下方的内容。'),
+            h('details', { open: true }, h('summary', null, '已有的实际记录'),
+              h(ReportedMarkdown, { root, source: comparison.current })),
+            h(Field, { label: '要追加的内容' }, h('textarea', {
+              className: 'wr-textarea', value: comparison.addition, disabled: !!job?.busy,
+              onChange: (event) => setComparison({ ...comparison, addition: event.target.value }),
+            })),
+            h('div', { className: 'wr-row' },
+              h(Button, { variant: 'primary', disabled: disabled || !comparison.addition.trim(), onClick: merge }, '确认追加'),
+              h(Button, { disabled: !!job?.busy, onClick: () => setComparison(null) }, '保留原记录'))) : null,
+          draft ? h('section', { className: 'wr-card wr-card-body wr-stack', 'aria-label': '归并后的整理稿' },
+            h('h3', null, '归并后的整理稿'),
+            h(ReportedMarkdown, { root, source: draft.content }),
+            h('div', { className: 'wr-row' },
+              h(Button, { variant: 'primary', disabled, onClick: adopt }, '采用整理结果'),
+              h(Button, { disabled: !!job?.busy, onClick: () => setDraft(null) }, '取消'))) : null),
+        !draft && !comparison ? h('div', { className: 'wr-card-foot' },
+          h(Button, { disabled: disabled || !journal.text.trim(), onClick: reorganize }, h(Glyph, { name: 'spark' }), '用 AI 再整理'),
+          h(Button, { variant: 'primary', disabled: disabled || !journal.text.trim(), onClick: merge }, h(Glyph, { name: 'merge' }), '并入实际记录')) : null)
     }
 
     function ConversationDialog({ mode, root, id, date, name, route, hasTurns, close, updated }) {
@@ -1440,10 +1705,10 @@ window.__ModuleLoader__.load({
       return '<!-- wr-task-archive -->\n' + content + '\n<!-- /wr-task-archive -->'
     }
 
-    function useNoteRecorder(root, date, notes) {
+    function useJournalRecorder(root, date, journal) {
       const [recording, setRecording] = useState(false)
       const [feedback, setFeedback] = useState(null)
-      const disabled = recording || !notes.ready || notes.status === 'conflict'
+      const disabled = recording || !journal.ready || journal.status === 'conflict'
 
       async function record(load) {
         if (disabled) return
@@ -1452,18 +1717,18 @@ window.__ModuleLoader__.load({
         try {
           const text = (await load()).trim()
           if (!text) throw new Error('没有可保存的内容')
-          if (notes.text.includes(text)) {
-            setFeedback({ text: '这段内容已在当天的整理记录中。' })
+          if (('\n' + journal.text.trim() + '\n').includes('\n' + text + '\n')) {
+            setFeedback({ text: '这段内容已在当天整理记录中。' })
             return
           }
-          const content = [notes.text.trimEnd(), text].filter(Boolean).join('\n\n')
+          const content = [journal.text.trimEnd(), text].filter(Boolean).join('\n\n')
           const requestBody = JSON.stringify({ root, date, content, expected: '0'.repeat(64) })
           if (new TextEncoder().encode(requestBody).byteLength > 1024 * 1024) {
-            throw new Error('当天的整理记录已接近 1 MB。请减少要保存的内容。')
+            throw new Error('当天日志已接近 1 MB，请减少要保存的内容。')
           }
-          if (!notes.append(text)) throw new Error('请切回要保存的日期后重试')
-          if (await notes.flush()) setFeedback({ text: `已存入 ${shortDate(date)} 的整理记录。` })
-          else setFeedback({ error: true, text: '整理记录暂未保存，请在每日日志里检查保存状态。' })
+          if (!journal.append(text)) throw new Error('请切回要保存的日期后重试')
+          if (await journal.flush()) setFeedback({ text: `已加入 ${shortDate(date)} 的整理记录。` })
+          else setFeedback({ error: true, text: '暂未写入，请在每日日志里检查保存状态。' })
         } catch (error) {
           setFeedback({ text: error.message, error: true })
         } finally {
@@ -1471,7 +1736,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      return { record, recording, disabled, feedback }
+      return { record, disabled, feedback }
     }
 
     function highlightedSnippet(text, keyword) {
@@ -1481,14 +1746,14 @@ window.__ModuleLoader__.load({
         index % 2 ? h('mark', { key: index }, part) : part)
     }
 
-    function TaskLookup({ root, date, today, visible, filters, setFilters, notes }) {
+    function TaskLookup({ root, date, today, visible, filters, setFilters, journal }) {
       const openSource = React.useContext(SourceNavigation)
       const { keyword, scope, page } = filters
       const q = keyword.trim()
       const [submitted, setSubmitted] = useState(q)
       const [savedSearch, setSavedSearch] = useState('')
       const resultHead = useRef(null)
-      const { record, disabled: saveDisabled, feedback } = useNoteRecorder(root, date, notes)
+      const { record, disabled: saveDisabled, feedback } = useJournalRecorder(root, date, journal)
       const searching = !!q || scope !== 'all'
       const path = visible && searching && q === submitted ? query('/tasks/search', { root, scope, q, page, anchor: today }) : ''
       const resource = useResource(path)
@@ -1570,7 +1835,8 @@ window.__ModuleLoader__.load({
     }
 
     function ChatView({
-      root, date, threadId, journal, notes, threads, resource, options, settings, job, tag, run,
+      root, date, threadId, journal, organized, threads, resource, options, settings, job, tag, run,
+      webSearchAvailable, chatSummaryAvailable, journalUpdated,
       initialImages = [], newConversation, chooseConversation, chooseDate, afterDelete, review = false, today = date,
     }) {
       const draftScope = review ? [root, threadId] : threadId === 'legacy' ? [root, date] : [root, threadId, date]
@@ -1579,14 +1845,27 @@ window.__ModuleLoader__.load({
       const [memory, setMemory] = useState(() => pref(`${NS}:chat-memory`) !== '0')
       const [imageRefs, setImageRefs] = useState(initialImages)
       const [referenceScope, setReferenceScope] = useState(null)
-      const { record, recording, disabled: saveDisabled, feedback } = useNoteRecorder(root, date, notes)
-      const turns = resource.data?.turns ?? []
+      const [includeToday, setIncludeToday] = useState(() => pref(NS + ':chat-today') !== '0')
+      const [webSearch, setWebSearch] = useState(false)
+      const [logOpen, setLogOpen] = useState(false)
+      const [organizedOpen, setOrganizedOpen] = useState(false)
+      const [summaryMessage, setSummaryMessage] = useState('')
+      const summaryKey = `${NS}:summary-draft:${JSON.stringify([root, threadId, date])}`
+      const [summaryDraft, setSummaryDraft] = useState(() => pref(summaryKey))
+      const [coverage, setCoverage] = useState(() => pref(summaryKey + ':coverage'))
+      const [older, setOlder] = useState([])
+      const [loadingOlder, setLoadingOlder] = useState(false)
+      const [loadError, setLoadError] = useState('')
+      const latest = resource.data?.turns ?? []
+      const loadedIds = new Set(older.map((item) => item.id))
+      const turns = older.length ? [...older, ...latest.filter((turn) => !loadedIds.has(turn.id))] : latest
       const reviewScope = review ? referenceScope ?? turns.at(-1)?.reviewScope ?? '' : ''
       const conversations = threads.data?.conversations ?? []
       const currentThread = conversations.find(({ id }) => id === threadId)
       const images = review ? [] : attachmentsIn(journal.text).filter((item) => item.image)
       const selected = images.filter((item) => imageRefs.includes(item.ref))
-      const sendDisabled = !!job?.busy || !threadId || (review ? !resource.data : !journal.ready)
+      const sendDisabled = !!job?.busy || loadingOlder || !threadId || (review ? !resource.data : !journal.ready)
+      const canSummarize = chatSummaryAvailable && turns.length > 0 && !job?.busy
       const scroll = useRef(null)
       const request = useRef(null)
 
@@ -1604,11 +1883,31 @@ window.__ModuleLoader__.load({
         setImageRefs((old) => active ? [...old.filter((item) => item !== ref), ref] : old.filter((item) => item !== ref))
       }
 
+      async function loadOlder() {
+        if (loadingOlder || !turns.length) return
+        setLoadingOlder(true)
+        setLoadError('')
+        try {
+          const packet = await api(query('/chat/thread', { root, id: threadId, before: turns[0].id }))
+          const container = scroll.current
+          const height = container?.scrollHeight
+          setOlder([...packet.turns, ...turns])
+          window.requestAnimationFrame(() => {
+            if (container && height) container.scrollTop += container.scrollHeight - height
+          })
+        } catch (error) {
+          setLoadError(error.message)
+        } finally {
+          setLoadingOlder(false)
+        }
+      }
+
       function send(text = prompt) {
         if (!text.trim() || sendDisabled) return
         const imagePaths = selected.map((item) => item.ref)
         const chatDate = review ? today : date
-        const inputs = JSON.stringify([text, memory, imagePaths, settings.route, reviewScope, chatDate])
+        const online = webSearchAvailable && webSearch
+        const inputs = JSON.stringify([text, includeToday, memory, imagePaths, settings.route, reviewScope, chatDate, online])
         if (request.current?.inputs !== inputs) request.current = { inputs, id: crypto.randomUUID() }
         const id = request.current.id
         const submitted = prompt
@@ -1617,7 +1916,7 @@ window.__ModuleLoader__.load({
             try {
               return await post(review ? '/review/send' : '/chat/send', {
                 root, date: chatDate, id, conversation: threadId, prompt: text,
-                memory: !review && memory, images: imagePaths, ...settings.route,
+                includeToday: !review && includeToday, memory: !review && memory, images: imagePaths, webSearch: online, ...settings.route,
                 ...(review ? { reviewScope } : {}),
               })
             } catch (error) {
@@ -1631,10 +1930,45 @@ window.__ModuleLoader__.load({
               remember(key, '')
               setPrompt((current) => current === submitted ? '' : current)
             }
+            if (older.length) setOlder(turns)
             resource.reload()
             threads.reload()
           },
-          { flushNotes: !review })
+          { flushJournal: !review })
+      }
+
+      function summarize() {
+        if (!canSummarize) return
+        setSummaryMessage('')
+        run(tag, '正在整理这次对话…', () => post('/chat/journal-summary', {
+          root, date, id: threadId, ...settings.route,
+        }), (result) => {
+          const info = result.turnCount ? '已整理当天 ' + result.turnCount + ' 轮对话' +
+            (result.batchCount > 1 ? ' · 分 ' + result.batchCount + ' 段汇总' : '') : ''
+          setCoverage(info)
+          remember(summaryKey + ':coverage', info)
+          setSummaryDraft(result.content)
+          remember(summaryKey, result.content)
+        }, { flushJournal: false })
+      }
+
+      function discardSummary() {
+        setSummaryDraft('')
+        remember(summaryKey, '')
+        remember(summaryKey + ':coverage', '')
+        setCoverage('')
+      }
+
+      function addSummary() {
+        if (!summaryDraft || job?.busy || !organized.ready) return
+        run(tag, '正在加入整理记录…', () => post('/journal/organized/add', {
+          root, date, content: summaryDraft,
+        }), (result) => {
+          journalUpdated(result.name)
+          discardSummary()
+          setSummaryMessage(result.unchanged ? '这份整理稿已经加入过了。' : `已加入 ${shortDate(date)} 的整理记录。`)
+          setOrganizedOpen(true)
+        })
       }
 
       const picker = h(Field, { label: review ? '选择复盘对话' : '选择对话' },
@@ -1643,69 +1977,79 @@ window.__ModuleLoader__.load({
           conversations.map((item) => h('option', { key: item.id, value: item.id }, `${item.lastDate} · ${item.title}`))))
 
       return h('div', { className: 'wr-stack' },
-        h('div', { className: 'wr-card wr-card-body wr-chat-controls' }, picker,
-          review ? h(Field, { label: '参考记录（可选）' },
-            h('select', { className: 'wr-select', value: reviewScope, onChange: (event) => setReferenceScope(event.target.value) },
-              h('option', { value: '' }, '仅当前对话'),
-              Object.entries(taskScopes).filter(([scope]) => scope !== 'all')
-                .map(([scope, label]) => h('option', { key: scope, value: scope }, `${label}记录`))))
-          : h(Field, { label: '记入日期' }, h('input', {
-            className: 'wr-field-input', type: 'date', value: date, onChange: (event) => {
-              if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) chooseDate(event.target.value)
-            },
-          })),
-          h(Button, { onClick: newConversation }, review ? '新复盘' : '新对话')),
+        h('div', { className: 'wr-chat-tools' },
         h('details', { className: 'wr-card wr-settings', open: initialImages.length ? true : undefined },
           h('summary', null, review ? '复盘模型' : '模型与参考记录'),
           h(ModelField, { options, settings, vision: selected.length > 0 }),
-          !review ? h(React.Fragment, null,
-            h('label', { className: 'wr-toggle' }, h('input', {
+          !review ? h('label', { className: 'wr-toggle' }, h('input', {
+            type: 'checkbox', checked: includeToday, onChange: (event) => {
+              setIncludeToday(event.target.checked)
+              remember(NS + ':chat-today', event.target.checked ? '1' : '0')
+            },
+          }), '参考当天日志和整理记录') : null,
+          !review ? h('label', { className: 'wr-toggle' }, h('input', {
               type: 'checkbox', checked: memory, onChange: (event) => {
                 setMemory(event.target.checked)
                 remember(`${NS}:chat-memory`, event.target.checked ? '1' : '0')
               },
-            }), '参考工作区的近期日志和报告'),
-            h('p', { className: 'wr-muted' }, memory
-              ? '会参考当天的日志、整理记录、近期工作记录和这段对话。'
-              : '会参考当天的日志、整理记录和这段对话。')) : null),
+            }), '参考工作区的近期日志和报告') : null),
+        h('details', { className: 'wr-card wr-settings', open: logOpen,
+          onToggle: (event) => setLogOpen(event.currentTarget.open) },
+        h('summary', null, `当天实际记录 · ${date}`),
+        journal.ready && journal.text.trim() ? h(ReportedMarkdown, { root, source: journal.text })
+          : h('p', { className: 'wr-muted' }, journal.ready ? '当天还没有日志。' : '正在读取当天日志…')),
+        !review ? h('details', { className: 'wr-card wr-settings', open: organizedOpen,
+          onToggle: (event) => setOrganizedOpen(event.currentTarget.open) },
+        h('summary', null, `当天整理记录 · ${date}`),
+        organized.ready && organized.text.trim() ? h(ReportedMarkdown, { root, source: organized.text })
+          : h('p', { className: 'wr-muted' }, organized.ready ? '当天还没有整理记录。' : '正在读取整理记录…')) : null),
         resource.error || threads.error ? h(Notice, { error: true }, resource.error || threads.error) : null,
-        !review ? h(JournalError, { journal }) : null,
-        h(JournalError, { journal: notes }),
+        h(JournalError, { journal }),
         h(JobNotice, { job, tag }),
         h('section', { className: 'wr-card', 'aria-label': review ? '当前复盘对话' : '当前 AI 对话' },
-          h('div', { className: 'wr-card-head' },
-            h('div', { className: 'wr-card-title' },
-              h('h3', null, currentThread?.title ?? (review ? '复盘对话' : '当前对话')),
-              resource.data?.total > turns.length ? h('span', { className: 'wr-meta' },
-                `显示最近 ${turns.length} / ${resource.data.total} 轮`) : null,
-              review && turns.length ? h('span', { className: 'wr-meta' }, `保存到 ${shortDate(date)} 的整理记录`) : null),
+          h('div', { className: 'wr-card-head wr-chat-controls' },
+            h('div', { className: 'wr-thread-picker' },
+              h('h3', { className: 'wr-sr-only' }, currentThread?.title ?? (review ? '复盘对话' : '当前对话')), picker),
+            review ? h(Field, { label: '参考记录（可选）' },
+              h('select', { className: 'wr-select', value: reviewScope, onChange: (event) => setReferenceScope(event.target.value) },
+                h('option', { value: '' }, '仅当前对话'),
+                Object.entries(taskScopes).filter(([scope]) => scope !== 'all')
+                  .map(([scope, label]) => h('option', { key: scope, value: scope }, `${label}记录`))))
+            : h(Field, { label: '记入日期' }, h('input', {
+              className: 'wr-field-input', type: 'date', value: date, onChange: (event) => {
+                if (/^\d{4}-\d{2}-\d{2}$/.test(event.target.value)) chooseDate(event.target.value)
+              },
+            })),
             h('div', { className: 'wr-row' },
-              turns.length ? h(Button, {
-                disabled: !!job?.busy || saveDisabled,
-                onClick: () => record(async () => (await api(query('/chat/transcript', { root, id: threadId }))).content),
-              }, '存整段对话') : null,
+              h(Button, { onClick: newConversation }, review ? '新复盘' : '新对话'),
+              !review && turns.length ? h(Button, {
+                disabled: !canSummarize, onClick: summarize,
+                title: chatSummaryAvailable ? `整理 ${date} 的对话内容` : '重新加载周报插件后可整理对话',
+              }, '整理这次对话') : null,
               threadId && (!review || turns.length) ? h(ConversationMenu, {
                 root, id: threadId, date, name: currentThread?.title, route: settings.route, hasTurns: !!turns.length,
-                canDelete: !recording && !(job?.busy && job.tag === tag),
+                canDelete: !(job?.busy && job.tag === tag),
                 updated(mode) {
                   threads.reload()
                   if (mode === 'delete') {
                     remember(key, '')
+                    discardSummary()
                     afterDelete(threadId)
                   }
                 },
               }) : null)),
           h('div', { className: 'wr-card-body wr-chat-scroll', ref: scroll, role: 'log', 'aria-live': 'polite' },
+            resource.data?.total > turns.length ? h(Button, { variant: 'quiet', disabled: loadingOlder || !!job?.busy, onClick: loadOlder },
+              loadingOlder ? '正在加载…' : `查看更早的消息 · 显示最近 ${turns.length} / ${resource.data.total} 轮`) : null,
+            loadError ? h(Notice, { error: true }, loadError) : null,
             !resource.data ? h('p', { className: 'wr-muted' }, resource.error ? '暂时无法读取这段对话。' : '正在读取对话…')
               : !turns.length ? h('p', { className: 'wr-muted' }, review
                 ? '想复盘什么？可以说说实际发生了什么、哪一步卡住了，或你最想弄清楚的问题。'
                 : '可以聊聊今天想记的事，或者让 AI 读图、整理已写下的内容。')
                 : turns.map((turn) => {
-                  const written = notes.text.includes(turn.reply.trim())
-                  const pending = ['pending', 'saving', 'error', 'conflict'].includes(notes.status)
                   const reference = turn.task?.range ? taskRangeText(turn.task.range) : ''
                   const caption = [turn.date, reference, turn.imageCount ? `${turn.imageCount} 张图片` : ''].filter(Boolean).join(' · ')
-                  const archiveTitle = turn.reviewThread || turn.task?.type === 'review' ? '工作复盘' : '任务查找'
+                  const sources = (turn.webSources ?? []).filter((source) => /^https?:\/\//i.test(source.url))
                   return h('article', { key: turn.id, className: 'wr-turn' },
                     h('div', { className: 'wr-chat-user' },
                       h('span', { className: 'wr-meta wr-chat-label' }, caption), turn.prompt),
@@ -1715,15 +2059,21 @@ window.__ModuleLoader__.load({
                         title: turn.model ? `${turn.provider} · ${turn.model}` : undefined,
                       }, turn.task && !turn.model ? '查找结果' : 'AI'),
                       h(ReportedMarkdown, { root, source: turn.reply }),
-                      h(Button, {
-                        variant: 'quiet', disabled: saveDisabled || written,
-                        onClick: () => record(() => turn.reviewThread || reference
-                          ? archiveTaskNote(`## ${archiveTitle}${reference ? ` · ${reference}` : ''}\n\n${turn.reply}`)
-                          : turn.reply),
-                      }, written ? pending ? '等待保存' : '已存入整理记录' : '存入整理记录')))
+                      turn.webSources ? h('details', { className: 'wr-muted' },
+                        h('summary', null, sources.length ? `联网来源 · ${sources.length}` : '联网搜索暂无可引用链接'),
+                        sources.length ? h('ul', null, sources.map(({ url, title }) => h('li', { key: url },
+                          h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, title || url)))) : null) : null))
                 })),
+          !review && summaryDraft ? h('section', {
+            className: 'wr-card-body wr-stack', 'aria-label': '本次对话整理稿',
+          }, h('h3', null, '本次对话整理稿'), coverage ? h('span', { className: 'wr-meta' }, coverage) : null,
+          h(ReportedMarkdown, { root, source: summaryDraft }),
+          h('div', { className: 'wr-row' },
+            h(Button, { variant: 'primary', disabled: !!job?.busy || !organized.ready || organized.status === 'conflict',
+              onClick: addSummary }, '加入整理记录'),
+            h(Button, { variant: 'quiet', disabled: !!job?.busy, onClick: discardSummary }, '关闭整理稿'))) : null,
           h('form', { className: 'wr-chat-compose', onSubmit: (event) => { event.preventDefault(); send() } },
-            feedback ? h(Notice, { error: feedback.error }, feedback.text) : null,
+            summaryMessage ? h(Notice, null, summaryMessage) : null,
             h('textarea', {
               className: 'wr-textarea', 'aria-label': review ? '复盘内容' : '对话内容', value: prompt, maxLength: 12000,
               onChange: (event) => change(event.target.value), placeholder: review
@@ -1743,10 +2093,9 @@ window.__ModuleLoader__.load({
                   onChange: (event) => toggleImage(item.ref, event.target.checked) }),
                 item.name))) : null,
             h('div', { className: 'wr-row' },
-              !review ? h(Button, {
-                disabled: !!job?.busy || !journal.ready || !threadId || !(journal.text.trim() || notes.text.trim()),
-                onClick: () => send(AI_DRAFT),
-              }, '整理当天日志') : null,
+              h('label', { className: 'wr-toggle', title: webSearchAvailable ? '发送时用这条消息检索公开网页' : '当前 DSH 未提供网页搜索服务' },
+                h('input', { type: 'checkbox', checked: webSearch, disabled: !webSearchAvailable || !!job?.busy,
+                  onChange: (event) => setWebSearch(event.target.checked) }), '联网搜索'),
               h('span', { className: 'wr-meta wr-fill' }, '回车发送 · Shift + 回车换行'),
               h(Button, {
                 type: 'submit', variant: 'primary', disabled: sendDisabled || !prompt.trim(),
@@ -1817,7 +2166,7 @@ window.__ModuleLoader__.load({
       const { name } = selection
       const [revision, setRevision] = useState(selection.revision || '')
       const [saving, setSaving] = useState('')
-      const [confirmDelete, setConfirmDelete] = useState(false)
+      const [confirmation, setConfirmation] = useState('')
       const [status, setStatus] = useState(null)
       const pending = useRef(false)
       const record = useResource(query('/history/document', { root, name }))
@@ -1825,32 +2174,47 @@ window.__ModuleLoader__.load({
       const version = versions.find((item) => item.id === revision)
       const snapshot = useResource(version ? query('/history/version', { root, name, id: version.id }) : '')
       const current = record.data?.current
+      const canDelete = record.data?.canDeleteBackups === true
+      const canDeleteDocument = !!record.data?.deletionVersion && (current || versions.length > 0)
       const content = version ? snapshot.data?.content : record.data?.content
       const hasPreview = !!(version ? snapshot.data : current)
 
       async function updateVersion(operation) {
-        const deleting = operation === 'delete'
-        if (!version || !record.data || pending.current || (!deleting && !snapshot.data)) return
+        const deleting = operation !== 'restore'
+        const wholeDocument = operation === 'delete-document'
+        if (!record.data || pending.current ||
+            (wholeDocument ? !canDeleteDocument : !version || (deleting ? !canDelete : !snapshot.data))) return
         pending.current = true
         setStatus(null)
         setSaving(operation)
         try {
-          await post('/history/' + operation, {
-            root, name, id: version.id, ...(deleting ? {} : { expected: record.data.version }),
+          const result = await post('/history/' + operation, {
+            root, name, ...(wholeDocument ? { expected: record.data.deletionVersion }
+              : { id: version.id, ...(deleting ? {} : { expected: record.data.version }) }),
           })
           setRevision('')
-          setConfirmDelete(false)
+          setConfirmation('')
+          if (wholeDocument) {
+            onDelete(false, result.cleanupPending ? '记录已移出历史，部分临时文件仍待清理。'
+              : `已删除「${name}」及 ${result.backupCount} 份备份。`)
+            return
+          }
           setStatus({ text: deleting ? '已删除所选备份。' : '已恢复所选版本。', error: false })
           record.reload()
           if (deleting) onDelete(current || versions.length > 1)
           else onRestore(name)
         } catch (error) {
-          setStatus({ text: error.message, error: true })
-          if (error.status === 409 || error.status === 404) record.reload()
+          setStatus({
+            text: deleting && error.status === 405 ? '周报后台需要重新加载，才能删除备份。' : error.message,
+            error: true,
+          })
+          if (error.status === 409 || error.status === 404) {
+            setConfirmation('')
+            record.reload()
+          }
           if (error.status === 404) {
             setRevision('')
-            setConfirmDelete(false)
-            onDelete(current || versions.length > 1)
+            onDelete(!wholeDocument && (current || versions.length > 1))
           }
         } finally {
           pending.current = false
@@ -1871,42 +2235,51 @@ window.__ModuleLoader__.load({
             h('div', { className: 'wr-history-version' },
               h(Field, { label: '查看版本' },
                 h('select', {
-                  className: 'wr-select', value: version?.id ?? '', disabled: !record.data || !!saving || confirmDelete,
+                  className: 'wr-select', value: version?.id ?? '', disabled: !record.data || !!saving || !!confirmation,
                   onChange: (event) => { setRevision(event.target.value); setStatus(null) },
                 },
                 h('option', { value: '' }, current ? '当前版本' : '当前无正文'),
                 versions.map((item) => h('option', { key: item.id, value: item.id }, versionLabel(item.stamp)))))),
             version ? h(Button, {
               variant: 'primary', onClick: () => updateVersion('restore'),
-              disabled: !!saving || confirmDelete || !snapshot.data || !!record.error,
+              disabled: !!saving || !!confirmation || !snapshot.data || !!record.error,
               title: current ? '先备份当前版本，再恢复所选版本' : '用选中的备份恢复正文',
             }, saving === 'restore' ? '正在恢复…' : '恢复此版本') : null,
-            version && !confirmDelete ? h(Button, {
+            version && !confirmation ? h(Button, {
+              variant: 'quiet', className: 'wr-danger-text', disabled: !!saving || !!record.error || !canDelete,
+              title: canDelete ? undefined : '重新加载周报插件后可删除备份',
+              onClick: () => { setStatus(null); setConfirmation('delete') },
+            }, '删除此备份') : null,
+            canDeleteDocument && !confirmation ? h(Button, {
               variant: 'quiet', className: 'wr-danger-text', disabled: !!saving || !!record.error,
-              onClick: () => { setStatus(null); setConfirmDelete(true) },
-            }, '删除此备份') : null),
-          confirmDelete && version ? h('div', {
+              onClick: () => { setStatus(null); setConfirmation('delete-document') },
+            }, '删除记录及全部备份') : null),
+          confirmation && (version || confirmation === 'delete-document') ? h('div', {
             className: 'wr-card wr-card-body wr-stack', role: 'group', 'aria-label': '确认删除备份',
           },
-          h('p', null, `永久删除「${name}」在 ${versionLabel(version.stamp)} 的备份？`),
+          h('p', null, confirmation === 'delete-document'
+            ? `永久删除「${name}」及它的 ${versions.length} 份备份？`
+            : `永久删除「${name}」在 ${versionLabel(version.stamp)} 的备份？`),
           h('div', { className: 'wr-row' },
-            h(Button, { onClick: () => setConfirmDelete(false), disabled: !!saving }, '取消'),
-            h(Button, { variant: 'danger', onClick: () => updateVersion('delete'), disabled: !!saving },
-              saving === 'delete' ? '正在删除…' : '确认删除备份'))) : null,
+            h(Button, { onClick: () => setConfirmation(''), disabled: !!saving }, '取消'),
+            h(Button, { variant: 'danger', onClick: () => updateVersion(confirmation), disabled: !!saving },
+              saving ? '正在删除…' : confirmation === 'delete-document' ? '确认删除记录及备份' : '确认删除备份'))) : null,
           status ? h(Notice, { error: status.error }, status.text) : null,
+          version && !canDelete && !record.error ? h(Notice, null, '重新加载周报插件后可删除备份。') : null,
           record.error || snapshot.error ? h(Notice, { error: true }, record.error || snapshot.error) : null,
           hasPreview ? h(ReportedMarkdown, { source: content, root })
             : h('p', { className: 'wr-muted' },
               !record.data || version ? '正在读取正文…' : versions.length ? '从上方选择一个备份以查看正文。' : '当前没有可预览的正文。')))
     }
 
-    function HistoryView({ root, initial, close, backLabel, restored }) {
+    function HistoryView({ root, initial, close, restored }) {
       const [search, setSearch] = useState('')
       const [phrase, setPhrase] = useState('')
       const [month, setMonth] = useState('')
       const [kind, setKind] = useState('')
       const [page, setPage] = useState(1)
       const [selection, setSelection] = useState(initial)
+      const [deleteMessage, setDeleteMessage] = useState('')
       useEffect(() => {
         const timer = window.setTimeout(() => setPhrase(search.trim()), 240)
         return () => window.clearTimeout(timer)
@@ -1932,7 +2305,7 @@ window.__ModuleLoader__.load({
       }
 
       return h('section', { className: 'wr-stack', 'aria-label': '历史记录' },
-        h('div', { className: 'wr-period' }, h('h2', null, '历史记录'), h(Button, { onClick: close }, backLabel)),
+        h('div', { className: 'wr-period' }, h('h2', null, '历史记录'), h(Button, { onClick: close }, '返回工作日志')),
         h('div', { className: 'wr-card wr-card-body wr-history-filters' },
           h(Field, { label: '搜索记录或备份' }, h('input', {
             className: 'wr-field-input', type: 'search', maxLength: 160, placeholder: '搜索文件名、正文或过去的版本',
@@ -1948,6 +2321,7 @@ window.__ModuleLoader__.load({
             className: 'wr-select', value: kind, onChange: (event) => filter(setKind, event.target.value),
           }, h('option', { value: '' }, '全部类型'),
           Object.entries(historyKinds).map(([key, label]) => h('option', { key, value: key }, label))))),
+        deleteMessage ? h(Notice, null, deleteMessage) : null,
         history.error ? h(Notice, { error: true }, history.error) : null,
         h('div', { className: 'wr-history-layout' },
           h('section', { className: 'wr-card', 'aria-label': '检索结果' },
@@ -1978,8 +2352,12 @@ window.__ModuleLoader__.load({
               history.reload()
               restored(name)
             },
-            onDelete: (hasRecord) => {
+            onDelete: (hasRecord, result) => {
               setSelection((selected) => hasRecord ? selected ?? { name: active.name, revision: active.revision } : null)
+              if (result) {
+                setDeleteMessage(result)
+                restored(active.name, true)
+              }
               history.reload()
             },
           }) : null))
@@ -2019,7 +2397,6 @@ window.__ModuleLoader__.load({
       const jobRunning = useRef(false)
       const uploadRunning = useRef(false)
       const moveRunning = useRef(false)
-      const focusNotes = useRef(false)
       const activeThread = useRef(null)
       const boot = useResource('/bootstrap')
       const options = useResource(root ? query('/options', { root }) : '')
@@ -2039,9 +2416,9 @@ window.__ModuleLoader__.load({
       const reviewView = view === 'chat' && chatMode === 'review' && !history
       const review = useResource(root && reviewView && reviewId
         ? query('/chat/thread', { root, id: reviewId }) : '')
-      activeThread.current = { root, threadId, reviewId }
+      activeThread.current = { root, date, threadId, reviewId }
       const journal = useJournal(root, date, week.reload)
-      const aiNotes = useJournal(root, date, week.reload, true)
+      const organized = useJournal(root, date, null, true)
 
       useEffect(() => {
         pageMounted = true
@@ -2086,8 +2463,8 @@ window.__ModuleLoader__.load({
         moveRunning.current = true
         setMoving(true)
         try {
-          const [journalSaved, notesSaved] = await Promise.all([journal.flush(), aiNotes.flush()])
-          if ((!journalSaved && journal.status !== 'conflict') || (!notesSaved && aiNotes.status !== 'conflict')) return
+          const [journalSaved, organizedSaved] = await Promise.all([journal.flush(), organized.flush()])
+          if ((!journalSaved && journal.status !== 'conflict') || (!organizedSaved && organized.status !== 'conflict')) return
           apply()
         } finally {
           moveRunning.current = false
@@ -2168,20 +2545,6 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function showNotes() {
-        move(() => {
-          focusNotes.current = true
-          setView('daily')
-        })
-      }
-
-      function notesPanelRef(node) {
-        if (node && focusNotes.current) {
-          focusNotes.current = false
-          node.scrollIntoView({ block: 'start' })
-        }
-      }
-
       function openHistory(name) {
         move(() => {
           setEvidence(null)
@@ -2189,35 +2552,29 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function changeWorkspace(selected) {
-        if (selected === root) return
-        move(() => {
-          remember(ROOT_KEY, selected)
-          setRoot(selected)
-          setTaskFilters(emptyTaskFilters)
-          setUpload(null)
-          setImageIntent([])
-          const previous = pref(`${NS}:selected-chat:${selected}`)
-          selectThread(view === 'chat' ? previous || crypto.randomUUID() : '', selected)
-          setHistory(null)
-        })
-      }
-
-      function refreshAfterRestore(name) {
+      function refreshAfterRestore(name, removed = false) {
+        if (activeThread.current.root !== root) return
+        if (name === `${activeThread.current.date} AI 整理.md`) {
+          if (removed) organized.forget()
+          else organized.retry()
+          return
+        }
         week.reload()
         monthly.reload()
-        if (name === `${date}.md`) journal.retry()
-        if (name === `${date} AI 整理.md`) aiNotes.retry()
+        if (name === `${activeThread.current.date}.md`) {
+          if (removed) journal.forget()
+          else journal.retry()
+        }
       }
 
-      async function run(tag, label, work, done, { flushNotes = true } = {}) {
+      async function run(tag, label, work, done, { flushJournal = true } = {}) {
         if (jobRunning.current || uploadRunning.current) return
         jobRunning.current = true
         setJob({ tag, label, busy: true, error: '' })
         try {
-          if (flushNotes) {
-            const [journalSaved, notesSaved] = await Promise.all([journal.flush(), aiNotes.flush()])
-            if (!journalSaved || !notesSaved) throw new Error('请先保存当天的原始日志和 AI 整理记录，再继续。')
+          if (flushJournal) {
+            const [journalSaved, organizedSaved] = await Promise.all([journal.flush(), organized.flush()])
+            if (!journalSaved || !organizedSaved) throw new Error('请先处理实际记录或整理记录的保存错误，再继续。')
           }
           done(await work())
           setJob(null)
@@ -2269,28 +2626,22 @@ window.__ModuleLoader__.load({
       if (view === 'chat' && chatMode === 'review') tag = reviewTag
       const localJob = !history && job?.tag === tag
       const active = { root, options, settings, job, tag, run }
+      const chatFeatures = {
+        webSearchAvailable: boot.data?.webSearch === true,
+        chatSummaryAvailable: boot.data?.chatSummary === true,
+        journalUpdated: refreshAfterRestore,
+      }
       const uploading = !!upload?.busy
-      const nav = [['daily', '每日日志'], ['chat', 'AI 对话'], ['weekly', '周报'], ['monthly', '月报与目标'], ['manage', '管理']]
+      const nav = [['daily', '每日日志'], ['chat', 'AI 对话'], ['weekly', '周报'], ['monthly', '月报与目标']]
 
       let content
-      if (view === 'manage' && !history) {
-        content = h('section', { className: 'wr-card wr-card-body wr-stack', 'aria-label': '管理' },
-          workspaces.length ? h(Field, { label: '工作区' }, h('select', {
-            className: 'wr-select', value: root, title: root, disabled: moving || uploading,
-            onChange: (event) => changeWorkspace(event.target.value),
-          }, workspaces.map((item) => h('option', { key: item.path, value: item.path }, workspaceTitle(item)))))
-            : h('p', { className: 'wr-note' }, boot.error || (boot.data ? '请在 DSH 打开一个工作区。' : '正在读取工作区…')),
-          h('div', { className: 'wr-row' }, h(Button, {
-            disabled: !root || moving || uploading, onClick: () => openHistory(),
-          }, '历史记录')))
-      } else if (!root) {
+      if (!root) {
         content = h('div', { className: 'wr-card' }, h('p', { className: 'wr-note' },
           boot.error ? boot.error : boot.data ? '请在 DSH 打开一个工作区，再来记录日志。' : '正在读取工作区…'))
       } else if (history) {
         content = h(HistoryView, {
           key: JSON.stringify([root, history.name]), root, initial: history.name ? history : null,
-          close: () => setHistory(null), backLabel: view === 'manage' ? '返回管理' : '返回工作日志',
-          restored: refreshAfterRestore,
+          close: () => setHistory(null), restored: refreshAfterRestore,
         })
       } else if (view === 'monthly') {
         content = h(MonthlyView, {
@@ -2303,21 +2654,20 @@ window.__ModuleLoader__.load({
             h(Segments, {
               value: chatMode, items: [['chat', '对话'], ['tasks', '查任务'], ['review', '复盘']],
               onChange: setChatMode, label: 'AI 对话操作',
-            }),
-            chatMode === 'chat' ? h(Button, { onClick: showNotes }, '查看当天整理记录') : null),
+            })),
           h('div', { hidden: chatMode !== 'chat' }, h(ChatView, {
-            ...active, tag: chatTag, key: JSON.stringify([root, date, threadId]), date, threadId, journal, notes: aiNotes,
+            ...active, ...chatFeatures, tag: chatTag, key: JSON.stringify([root, date, threadId]), date, threadId, journal, organized,
             threads: { ...threads, data: { conversations: allConversations.filter((item) => !item.reviewThread) } },
             resource: conversation, initialImages: imageIntent, newConversation, chooseConversation, afterDelete,
             chooseDate: (next) => move(() => changeDate(next)),
           })),
           h('div', { hidden: chatMode !== 'tasks' }, h(TaskLookup, {
-            root, key: root, date, today, notes: aiNotes, visible: chatMode === 'tasks',
+            root, key: root, date, today, journal: organized, visible: chatMode === 'tasks',
             filters: taskFilters, setFilters: setTaskFilters,
           })),
           h('div', { hidden: chatMode !== 'review' }, h(ChatView, {
-            ...active, review: true, tag: reviewTag, key: JSON.stringify([root, reviewId]), date, today,
-            threadId: reviewId, notes: aiNotes, resource: review,
+            ...active, ...chatFeatures, review: true, tag: reviewTag, key: JSON.stringify([root, reviewId]), date, today,
+            threadId: reviewId, journal, organized, resource: review,
             threads: { ...threads, data: { conversations: reviewConversations } },
             newConversation: () => selectReview(crypto.randomUUID()),
             chooseConversation: selectReview, afterDelete: afterDeleteReview,
@@ -2325,7 +2675,7 @@ window.__ModuleLoader__.load({
       } else {
         content = h('div', { className: 'wr-stack' },
           h(WeekPeriod, {
-            date, today, move: (days) => move(() => changeDate(shiftDay(date, days))),
+            date, today, days: view === 'daily' ? week.data?.days : null, move: (days) => move(() => changeDate(shiftDay(date, days))),
             choose: (next) => move(() => changeDate(next)),
           }),
           view === 'weekly'
@@ -2340,22 +2690,44 @@ window.__ModuleLoader__.load({
                 choose: (next) => { if (next !== date) move(() => changeDate(next)) },
               }),
               upload?.errors.map((message, index) => h(Notice, { key: index, error: true }, message)),
+              h('div', { className: 'wr-journal-columns' },
               h(DailyView, { key: dateKey, root, date, journal, uploading, onUpload: addFiles, onReadImages: openChat }),
-              h(AiNotesView, {
-                key: `ai:${dateKey}`, root, date, notes: aiNotes,
-                openChat: () => openChat(), panelRef: notesPanelRef,
-              })))
+              h(OrganizedView, {
+                ...active, key: `organized:${dateKey}`, date, journal: organized,
+                available: chatFeatures.chatSummaryAvailable, updated: refreshAfterRestore, openChat,
+              }))))
       }
 
       return h(SourceNavigation.Provider, { value: setEvidence },
         h('div', { className: 'wr-page' },
           h('style', null, CSS),
           h('div', { className: 'wr-shell' },
-            h('header', { className: 'wr-top' }, h('h1', null, '工作日志')),
+            h('header', { className: 'wr-top' }, h('h1', null, h('span', { className: 'wr-brand' }, h(PanelIcon, { size: 23 })), '工作日志'),
+              workspaces.length ? h('div', { className: 'wr-row wr-top-tools' },
+                h(Field, { label: '工作区' }, h('select', {
+                  className: 'wr-select', value: root, title: root, disabled: moving || uploading,
+                  onChange: (event) => {
+                    const selected = event.target.value
+                    move(() => {
+                      remember(ROOT_KEY, selected)
+                      setRoot(selected)
+                      setTaskFilters(emptyTaskFilters)
+                      setUpload(null)
+                      setImageIntent([])
+                      const previous = pref(`${NS}:selected-chat:${selected}`)
+                      selectThread(view === 'chat' ? previous || crypto.randomUUID() : '', selected)
+                      setHistory((open) => open ? {} : null)
+                    })
+                  },
+                }, workspaces.map((item) => h('option', { key: item.path, value: item.path }, workspaceTitle(item))))),
+                h(Button, {
+                  disabled: !root || moving || uploading, 'aria-pressed': !!history,
+                  onClick: () => history ? setHistory(null) : openHistory(),
+                }, h(Glyph, { name: 'history' }), '历史记录')) : null),
             h('nav', { className: 'wr-nav', 'aria-label': '工作日志导航' }, nav.map(([id, title]) => h('button', {
-              type: 'button', key: id, disabled: moving || uploading, 'aria-current': (history ? 'manage' : view) === id ? 'page' : undefined,
+              type: 'button', key: id, disabled: moving || uploading, 'aria-current': !history && view === id ? 'page' : undefined,
               onClick: () => chooseView(id),
-            }, title))),
+            }, h(Glyph, { name: id, size: 17 }), title))),
             job?.busy && !localJob ? h(Notice, null, job.label) : null,
             content),
           evidence ? h(EvidencePreview, { root, source: evidence, close: () => setEvidence(null), openHistory }) : null))
