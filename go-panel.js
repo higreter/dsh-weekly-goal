@@ -18,7 +18,7 @@ const CHAT_MODES = [['chat', '对话'], ['tasks', '查任务'], ['reflection', '
 const PAGE_TITLES = {
   tasks: '查任务', reflection: '复盘', history: '历史记录', 'history-document': '历史版本',
   workspaces: '工作区', document: '记录预览', sources: '资料来源', templates: '周报模板',
-  template: '模板详情', goal: '月度目标', models: '选择模型', threads: '历史对话',
+  template: '模板详情', writing: '模型设置', goal: '月度目标', models: '选择模型', threads: '历史对话',
   'chat-settings': '对话设置', 'chat-message': '完整消息', rename: '重命名对话', confirm: '确认操作',
 }
 const SUBPAGES = Object.keys(PAGE_TITLES).filter((name) => name !== 'tasks' && name !== 'reflection')
@@ -289,8 +289,63 @@ export function mountGoPanel(ctx, api, today) {
     )
   }
 
+  // Keep the list in view and render just one paginated report on small screens.
+  const reportPeriod = (s) => s.page.name === 'weekly' ? weekDates(s.date)[0] : s.month
+
+  function reportList(s, data, empty) {
+    const weekly = s.page.name === 'weekly'
+    const period = reportPeriod(s)
+    const labels = weekly ? { summary: '周报', review: '周报评价' } : { summary: '月报', review: '目标达成情况' }
+    const selected = s.page.report?.period === period ? s.page.report.kind : null
+    const rows = Object.keys(labels).filter((kind) => data[kind]).map((kind) => {
+      const report = data[kind]
+      const opened = kind === selected
+      return row(labels[kind], report.name + (report.stale ? ' · 依据已更新' : ''),
+        'report-toggle', { period, kind: opened ? '' : kind }, opened ? '收起' : '展开')
+    })
+    const current = selected && data[selected]
+    return stack(list(rows, empty), current && showRecord(s, labels[selected], current.content, [
+      openButton('单独查看', 'document', { ref: current.name }),
+      button('收起正文', 'report-toggle', { period, kind: '' }),
+    ]))
+  }
+
+  function revealReport(s, kind, message) {
+    const page = s.page
+    const period = reportPeriod(s)
+    const root = s.root
+    return () => {
+      if (s.page === page && s.root === root && reportPeriod(s) === period) {
+        page.report = { period, kind }
+        page.part = 1
+      }
+      return message
+    }
+  }
+
+  function reportSettings(s, data) {
+    const draft = s.page.draft
+    if (!draft) return text('请从周报或月报打开模型设置。')
+    const selected = draft.choices.find((item) => item.id === draft.preset)
+    const args = { token: draft.token }
+    return stack(
+      list([row('选择模型', s.model.model || 'DSH 默认模型', 'open', { name: 'models' })]),
+      text(draft.kind === 'month' ? '月报模板与提示词' : '周报评价模板与提示词'),
+      draft.warning && notice(draft.warning, 'bad'),
+      choices('writing-select', draft.choices.map((item) => [item.id, item.label]), draft.preset),
+      text(selected.body),
+      text(draft.hint, 'muted'),
+      form('保存设置', 'writing-save', [
+        field(data, 'writingPrompt', 'textField', draft.preset === 'custom' ? '自定义提示词' : '补充提示词（可选）',
+          draft.prompt, { multiline: true, maxLines: 7, maxLength: draft.limit, onChange: action('writing-change', args) }),
+      ], args),
+      text('模板与提示词保存在当前工作区，下次生成时使用。', 'muted'),
+      buttons(button('取消修改', 'back'), button('恢复默认', 'writing-reset', args)))
+  }
+
   async function weekly(s, data) {
     const week = await call(s, '/week', { start: s.date })
+    s.page.writing = week.writing
     const total = week.days.reduce((sum, day) => sum + day.tasks, 0)
     const checked = week.days.reduce((sum, day) => sum + day.completed, 0)
     return stack(dateInput(s, data, '选择周内日期'),
@@ -298,24 +353,25 @@ export function mountGoPanel(ctx, api, today) {
       summaryMetrics(['记录天数', week.days.filter((day) => day.hasEntry).length + ' / 7'], ['已完成任务', checked + ' / ' + total]),
       buttons(button(week.summary ? '重新生成周报' : '生成周报', 'week-generate', undefined, true),
         week.summary && button(week.review ? '重新评价' : 'AI 评价周报', 'week-evaluate')),
-      list([week.summary, week.review].filter(Boolean).map((report) =>
-        row(report.name, report.stale ? '依据已更新 · 可以重新评价' : '', 'open', { name: 'document', ref: report.name })),
-      '可先添加每日日志，再生成周报。'),
-      list([row('选择模型', '', 'open', { name: 'models' }), row('周报模板', '', 'open', { name: 'templates' })]),
+      reportList(s, week, '可先添加每日日志，再生成周报。'),
+      list([row('模型设置', '', 'writing-open', { kind: 'week-review' }), row('周报模板', '', 'open', { name: 'templates' })]),
       list(week.days.map((day) => row(day.date, day.hasEntry ? '有日志' : '暂无日志', 'jump-day', { date: day.date }))))
   }
 
   async function monthly(s, data) {
     const result = await call(s, '/month', { month: s.month })
+    s.page.writing = result.writing
+    // Leave space for an expanded report even when all 30 goals have long criteria.
+    // The goal editor always reads the complete title and criterion from the file.
+    const previewSize = Math.min(130, Math.floor(1800 / Math.max(result.goals.length, 1)))
     return stack(dateInput(s, data, '选择月内日期', s.month + '-01'),
       summaryMetrics(['记录天数', result.journalDays + ' 天'], ['本月周报', result.weeks.filter((week) => week.hasReport).length + ' 份']),
       buttons(button(result.summary ? '重新生成月报' : '生成月报', 'month-generate', undefined, true),
-        openButton('选择模型', 'models')),
-      list([result.summary, result.review].filter(Boolean).map((report) =>
-        row(report.name, report.stale ? '依据已更新 · 可以重新复盘' : '', 'open', { name: 'document', ref: report.name })),
-      '暂无月报或目标复盘'),
+        button('模型设置', 'writing-open', { kind: 'month' })),
+      reportList(s, result, '暂无月报或目标复盘'),
       text(`本月目标 · ${result.goals.length} 项`),
-      list(result.goals.map((goal, index) => row(goal.title, goal.criterion, 'open', { name: 'goal', index })),
+      list(result.goals.map((goal, index) => row(short(goal.title, previewSize), short(goal.criterion, previewSize),
+        'open', { name: 'goal', index })),
         '可以为本月工作写下目标和验收标准。'),
       buttons(result.goals.length < 30 && openButton('添加目标', 'goal', { index: -1 }),
         result.goals.length > 0 && button('复盘本月目标', 'month-evaluate')),
@@ -541,6 +597,37 @@ export function mountGoPanel(ctx, api, today) {
 
   const chatDraftKey = (s) => JSON.stringify([s.root, s.date, s.chat?.id])
 
+  function activeSummary(s, value) {
+    if (s.page.name !== 'chat' || s.page.before || s.chat?.id !== s.threads.chat) return
+    const draft = s.chatDrafts.get(chatDraftKey(s))
+    if (draft && (!value?.token || value.token === draft.token)) return draft
+  }
+
+  function summaryCard(s, data, summary) {
+    const { editor, token, turnCount, batchCount } = summary
+    const args = { token, page: editor?.page }
+    const body = editor ? [
+      form('保存修改', 'chat-summary-save', [
+        field(data, 'summaryBody', 'textField', '整理稿正文（Markdown）', editor.pages[editor.page - 1], {
+          multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('chat-summary-change', args),
+        }),
+      ], args),
+      pager(editor.page, editor.pages.length, 'chat-summary-page', { token }),
+      buttons(button('取消修改', 'chat-summary-revert', { token }),
+        editor.page === editor.pages.length && button('追加一页', 'chat-summary-append', args)),
+    ] : [
+      showRecord(s, '', summary.content, [button('编辑整理稿', 'chat-summary-edit', { token })]),
+      buttons(button('加入整理记录', 'chat-summary-add', { token }, true), button('关闭整理稿', 'chat-summary-cancel', { token })),
+    ]
+    return {
+      ...stack(
+        { ...text('本次对话整理稿 · ' + (editor ? '编辑中' : '待确认')), style: { size: 'subtitle', weight: 'semibold' } },
+        text(s.date + ' · ' + turnCount + ' 轮对话' + (batchCount > 1 ? ' · 分 ' + batchCount + ' 段汇总' : ''), 'muted'),
+        ...body),
+      style: { card: 'tinted', padding: 'M', gap: 'S' },
+    }
+  }
+
   async function chatView(s, data) {
     const mode = chatMode(s)
     const before = s.page.before
@@ -586,12 +673,9 @@ export function mountGoPanel(ctx, api, today) {
       ],
       { id: conversation.id, date: s.date }),
       !before && buttons(
-        !reviewing && conversation.turns.length > 0 && button('整理这次对话', 'chat-summary'),
+        !reviewing && !summary?.editor && conversation.turns.length > 0 && button('整理这次对话', 'chat-summary'),
         { ...button('暂存这一段，继续写', 'chat-part'), style: 'plain' }),
-      !reviewing && !before && summary && stack(
-        text('当天 ' + summary.turnCount + ' 轮对话' + (summary.batchCount > 1 ? ' · 分 ' + summary.batchCount + ' 段汇总' : ''), 'muted'),
-        showRecord(s, '本次对话整理稿', summary.content),
-        buttons(button('加入整理记录', 'chat-summary-add', undefined, true), button('关闭整理稿', 'chat-summary-cancel'))),
+      !reviewing && !before && summary && summaryCard(s, data, summary),
     )
   }
 
@@ -666,7 +750,7 @@ export function mountGoPanel(ctx, api, today) {
 
   const views = {
     daily, tasks, weekly, monthly, chat: chatView, reflection: chatView, models, templates, template,
-    goal, manage, history, 'history-document': historyDocument, workspaces, document, threads, rename, sources, confirm,
+    writing: reportSettings, goal, manage, history, 'history-document': historyDocument, workspaces, document, threads, rename, sources, confirm,
     'chat-settings': chatSettings, 'chat-message': chatMessage,
   }
 
@@ -866,6 +950,10 @@ export function mountGoPanel(ctx, api, today) {
       dayFileName(date)
       if (s.page.name === 'monthly') s.month = date.slice(0, 7)
       else switchDate(s, date)
+      if (s.page.report && s.page.report.period !== reportPeriod(s)) {
+        delete s.page.report
+        s.page.part = 1
+      }
       return redraw()
     },
     'jump-day'(s, { value }) {
@@ -972,21 +1060,63 @@ export function mountGoPanel(ctx, api, today) {
       s.model = model ? { provider: model.provider, model: model.model } : {}
       return actions.back(s)
     },
+    'report-toggle'(s, { value }) {
+      if (!['weekly', 'monthly'].includes(s.page.name) || value?.period !== reportPeriod(s) ||
+          !['', 'summary', 'review'].includes(value.kind)) return
+      s.page.report = value.kind ? { period: value.period, kind: value.kind } : null
+      s.page.part = 1
+      s.notice = ''
+      return redraw()
+    },
+    'writing-open'(s, { value }) {
+      const writing = s.page.writing
+      if (!writing || writing.kind !== value?.kind) return
+      return open(s, 'writing', { draft: { ...writing, token: randomUUID() } })
+    },
+    'writing-select'(s, { value }) {
+      const draft = s.page.draft
+      if (s.page.name !== 'writing' || !draft?.choices.some((item) => item.id === value?.value)) return
+      draft.preset = value.value
+      return redraw()
+    },
+    'writing-change'(s, event) {
+      const draft = s.page.draft
+      if (s.page.name !== 'writing' || !draft || draft.token !== event.value?.token) return
+      draft.prompt = formText(event, 'writingPrompt', draft.limit)
+    },
+    'writing-reset'(s, { value }) {
+      const draft = s.page.draft
+      if (s.page.name !== 'writing' || !draft || draft.token !== value?.token) return
+      Object.assign(draft, { preset: 'brief', prompt: '', token: randomUUID() })
+      return redraw()
+    },
+    async 'writing-save'(s, event) {
+      const draft = s.page.draft
+      if (s.page.name !== 'writing' || !draft || draft.token !== event.value?.token) return
+      draft.prompt = formText(event, 'writingPrompt', draft.limit, true)
+      await call(s, '/report-style/save', {
+        kind: draft.kind, preset: draft.preset, prompt: draft.prompt, expected: draft.version,
+      })
+      if (s.page.draft !== draft) return
+      const result = actions.back(s)
+      s.notice = '模板设置已保存，下次生成时使用'
+      return result
+    },
     'week-generate'(s) {
       const values = { root: s.root, start: s.date, template: s.template, ...s.model }
-      return start(s, '正在生成周报…', () => api('/summarize', values), () => '周报已保存')
+      return start(s, '正在生成周报…', () => api('/summarize', values), revealReport(s, 'summary', '周报已保存'))
     },
     'week-evaluate'(s) {
-      const values = { root: s.root, start: s.date, ...s.model }
-      return start(s, '正在评价周报…', () => api('/week/review', values), () => '周报评价已保存')
+      const values = { root: s.root, start: s.date, writingVersion: s.page.writing?.version, ...s.model }
+      return start(s, '正在评价周报…', () => api('/week/review', values), revealReport(s, 'review', '周报评价已保存'))
     },
     'month-generate'(s) {
-      const values = { root: s.root, month: s.month, ...s.model }
-      return start(s, '正在生成月报…', () => api('/month/summarize', values), () => '月报已保存')
+      const values = { root: s.root, month: s.month, writingVersion: s.page.writing?.version, ...s.model }
+      return start(s, '正在生成月报…', () => api('/month/summarize', values), revealReport(s, 'summary', '月报已保存'))
     },
     'month-evaluate'(s) {
       const values = { root: s.root, month: s.month, ...s.model }
-      return start(s, '正在复盘本月目标…', () => api('/month/review', values), () => '目标复盘已保存')
+      return start(s, '正在复盘本月目标…', () => api('/month/review', values), revealReport(s, 'review', '目标复盘已保存'))
     },
     'goal-save'(s, event) {
       return saveGoal(s, event.value?.index, event.value?.version, {
@@ -1121,17 +1251,65 @@ export function mountGoPanel(ctx, api, today) {
     'chat-summary'(s) {
       if (s.page.name !== 'chat' || !s.chat?.turns.length || s.page.before) return
       const key = chatDraftKey(s)
+      if (s.chatDrafts.get(key)?.editor) return
       const values = { root: s.root, date: s.date, id: s.chat.id, ...s.model }
       return start(s, '正在整理这次对话…', () => api('/chat/journal-summary', values), (result) => {
-        s.chatDrafts.set(key, result)
+        s.chatDrafts.set(key, { ...result, token: randomUUID() })
         if (s.page.name === 'chat' && chatDraftKey(s) === key) s.page.part = 1
         return '整理稿已生成，可以选择加入当天整理记录'
       })
     },
-    'chat-summary-add'(s) {
+    'chat-summary-edit'(s, { value }) {
+      const draft = activeSummary(s, value)
+      if (!draft || draft.editor) return
+      if (s.job) return { toast: '正在处理上一项操作' }
+      draft.editor = { pages: pagesOf(draft.content, EDIT_SIZE), page: 1 }
+      s.notice = ''
+      return redraw()
+    },
+    'chat-summary-change'(s, event) {
+      const editor = activeSummary(s, event.value)?.editor
+      if (!editor || editor.page !== event.value?.page) return
+      editor.pages[editor.page - 1] = formText(event, 'summaryBody', EDIT_SIZE)
+    },
+    'chat-summary-page'(s, { value }) {
+      const editor = activeSummary(s, value)?.editor
+      const page = value?.page
+      if (!editor || !Number.isSafeInteger(page) || page < 1 || page > editor.pages.length) return
+      editor.page = page
+      return redraw()
+    },
+    'chat-summary-append'(s, { value }) {
+      const editor = activeSummary(s, value)?.editor
+      if (!editor || editor.page !== value?.page || editor.page !== editor.pages.length) return
+      editor.page = editor.pages.push('')
+      return redraw()
+    },
+    'chat-summary-revert'(s, { value }) {
+      const draft = activeSummary(s, value)
+      if (!draft?.editor) return
+      delete draft.editor
+      draft.token = randomUUID()
+      return redraw()
+    },
+    'chat-summary-save'(s, event) {
+      const draft = activeSummary(s, event.value)
+      const editor = draft?.editor
+      if (!editor || editor.page !== event.value?.page) return
+      editor.pages[editor.page - 1] = formText(event, 'summaryBody', EDIT_SIZE)
+      const content = editor.pages.join('')
+      if (!content.trim()) return { toast: '整理稿不能为空' }
+      draft.content = content
+      delete draft.editor
+      draft.token = randomUUID()
+      s.page.part = 1
+      s.notice = '整理稿已更新，确认加入后才写入当天整理记录'
+      return redraw()
+    },
+    'chat-summary-add'(s, { value }) {
       const key = chatDraftKey(s)
-      const draft = s.chatDrafts.get(key)
-      if (!draft) return
+      const draft = activeSummary(s, value)
+      if (!draft || draft.editor) return
       const editorKey = dayKey(s, true)
       if (s.editors.get(editorKey)?.dirty) throw new Error('请先保存当天整理记录的改动')
       const values = { root: s.root, date: s.date, content: draft.content }
@@ -1141,7 +1319,9 @@ export function mountGoPanel(ctx, api, today) {
         return result.unchanged ? '这份整理稿已经加入过了' : `已加入 ${values.date} 的整理记录`
       })
     },
-    'chat-summary-cancel'(s) {
+    'chat-summary-cancel'(s, { value }) {
+      const draft = activeSummary(s, value)
+      if (!draft || draft.editor || s.job) return
       s.chatDrafts.delete(chatDraftKey(s))
       s.notice = ''
       return redraw()

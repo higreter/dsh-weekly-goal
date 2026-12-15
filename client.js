@@ -108,6 +108,66 @@ window.__ModuleLoader__.load({
 .wr-card-title { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .wr-card-body { padding: 16px 18px; min-width: 0; }
 .wr-note { padding: 14px 18px; color: var(--wr-muted); overflow-wrap: anywhere; }
+.wr-report .wr-card-head { gap: 10px 16px; }
+.wr-report[data-collapsed="true"] .wr-card-head { border-bottom: 0; }
+.wr-report-heading { flex: 1 1 240px; min-width: 0; }
+.wr-report-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--wr-ink);
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.wr-report-toggle .wr-card-title { flex: 1; }
+.wr-report-name { display: flex; gap: 10px; align-items: center; }
+.wr-report-toggle .wr-meta { font-weight: 400; }
+.wr-report-toggle:hover, .wr-report-toggle:hover .wr-meta { color: var(--wr-accent); }
+.wr-report-toggle .wr-tile { width: 30px; height: 30px; border-radius: 8px; }
+.wr-report-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.wr-report-state { font-size: 12px; font-weight: 500; white-space: nowrap; color: var(--wr-accent); }
+.wr-report-bottom { display: flex; justify-content: center; padding: 0 12px 10px; }
+.wr-report-bottom svg { transform: rotate(-90deg); }
+.wr-report .wr-row { gap: 6px; }
+.wr-report .wr-note { padding-top: 12px; }
+.wr-writing { display: grid; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--wr-line); }
+.wr-writing .wr-writing-title { font-size: 14px; }
+.wr-writing-pending { margin-inline-start: 10px; color: var(--wr-muted); font-size: 12px; }
+.wr-writing-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.wr-writing-choices .wr-btn { flex: 1 1 100px; }
+.wr-writing-choices .wr-btn[aria-pressed="true"] {
+  background: var(--wr-soft);
+  color: var(--wr-accent);
+  border-color: color-mix(in srgb, var(--wr-blue) 60%, var(--wr-line));
+  font-weight: 600;
+}
+.wr-writing-rule { line-height: 1.7; font-size: 13px; }
+.wr-writing label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-weight: 600; }
+.wr-writing .wr-meta { font-weight: 400; }
+.wr-writing .wr-textarea { min-height: 88px; }
+.wr-writing-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wr-writing-actions .wr-meta { flex: 1 1 200px; }
+@container wr-panel (max-width: 580px) {
+  .wr-writing .wr-btn { min-height: 38px; }
+  .wr-writing-choices .wr-btn { flex: 1 1 28%; padding-inline: 5px; }
+  .wr-writing-actions .wr-meta { flex-basis: 100%; }
+  .wr-writing-actions { justify-content: end; }
+  .wr-writing-actions .wr-btn:first-of-type { margin-inline-end: auto; }
+}
+
+@container wr-panel (max-width: 580px) {
+  .wr-report-heading { flex-basis: 100%; }
+  .wr-report-name { justify-content: space-between; }
+  .wr-report .wr-row { margin-inline-start: auto; }
+  .wr-report .wr-btn { min-height: 38px; }
+}
 .wr-notice { border-radius: 8px; background: var(--wr-soft); padding: 10px 12px; color: var(--wr-muted); }
 .wr-notice.wr-danger { color: var(--wr-error); background: color-mix(in srgb, var(--wr-error) 8%, var(--wr-base)); }
 .wr-btn, .wr-select, .wr-field-input {
@@ -285,6 +345,26 @@ window.__ModuleLoader__.load({
 .wr-chat-label { display: block; margin-bottom: 5px; font-weight: 550; }
 .wr-chat-compose { display: grid; gap: 9px; padding: 12px 18px; border-top: 1px solid var(--wr-line); }
 .wr-chat-compose textarea { min-height: 72px; padding: 10px 12px; }
+.wr-chat-draft {
+  --wr-draft-accent: color-mix(in srgb, var(--wr-violet) 75%, var(--wr-ink));
+  border-color: color-mix(in srgb, var(--wr-violet) 24%, var(--wr-base));
+}
+.wr-chat-draft .wr-card-head {
+  background: color-mix(in srgb, var(--wr-violet) 5%, var(--wr-base));
+  border-radius: 11px 11px 0 0;
+}
+.wr-chat-draft .wr-tile, .wr-draft-status {
+  color: var(--wr-draft-accent);
+  background: color-mix(in srgb, var(--wr-violet) 11%, var(--wr-base));
+}
+.wr-draft-status { padding: 4px 9px; font-weight: 550; font-size: 12px; border-radius: 7px; }
+.wr-chat-draft .wr-card-foot { justify-content: flex-end; gap: 8px; padding-block: 10px; }
+.wr-chat-draft .wr-journal-title { min-width: 0; flex: 1; }
+.wr-chat-draft .wr-textarea { min-height: 180px; }
+.wr-chat-draft .wr-card-foot .wr-meta { margin-inline-end: auto; }
+@media (max-width: 560px) {
+  .wr-chat-draft .wr-card-foot .wr-meta { flex-basis: 100%; }
+}
 .wr-chat-images { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 .wr-chat-images label { max-width: 100%; overflow-wrap: anywhere; }
 .wr-chat-controls {
@@ -1048,6 +1128,7 @@ window.__ModuleLoader__.load({
       arrow: 'M4 12h16m-6-6 6 6-6 6',
       merge: 'M6 20v-3a5 5 0 0 1 5-5h2a5 5 0 0 0 5-5V3m-4 4 4-4 4 4M6 4v3a5 5 0 0 0 2 4',
       check: 'M5 12l4 4L19 6',
+      chevron: 'm9 5 7 7-7 7',
     }
 
     function Glyph({ name, size = 16 }) {
@@ -1185,8 +1266,104 @@ window.__ModuleLoader__.load({
                 : images.length ? h(Button, { variant: 'primary', disabled: uploading, onClick: () => onReadImages(images) }, '用 AI 读图') : null))
     }
 
-    function ReportCard({ root, title, report, description, empty, action, children }) {
+    // Manual toggles are independent. A successful generation focuses only its own result.
+    function useReportPanels(scope, reload) {
+      const [panels, setPanels] = useState({ scope })
+      useEffect(() => setPanels({ scope }), [scope])
+      return (kind) => ({
+        expanded: panels.scope === scope && !!panels[kind],
+        toggle: () => setPanels((old) => ({ ...old, [kind]: !old[kind] })),
+        generated() {
+          setPanels((old) => old.scope === scope ? { scope, [kind]: true } : old)
+          reload()
+        },
+      })
+    }
+
+    function WritingEditor({ root, writing, draft, setDraft, reload }) {
+      const { preset, prompt, version } = draft ?? writing
+      const [saving, setSaving] = useState(false)
+      const [saved, setSaved] = useState(false)
+      const [error, setError] = useState('')
+      const inputId = React.useId()
+      const title = writing.kind === 'month' ? '月报模板与提示词' : '周报评价模板与提示词'
+      function change(next) {
+        setSaved(false)
+        const values = { preset, prompt, version, ...next }
+        setDraft(values.preset === writing.preset && values.prompt === writing.prompt ? null : values)
+      }
+      function cancel() {
+        setDraft(null)
+        setSaved(false)
+        if (error) reload()
+        setError('')
+      }
+      const choice = writing.choices.find((item) => item.id === preset)
+      const custom = preset === 'custom'
+      const count = Array.from(prompt).length
+      const invalid = count > writing.limit ? '提示词超出长度限制，请精简后保存。'
+        : custom && !prompt.trim() ? '请输入你希望 AI 遵循的写作要求。' : ''
+      async function save() {
+        if (saving || invalid) return
+        setSaving(true)
+        setError('')
+        try {
+          await post('/report-style/save', { root, kind: writing.kind, preset, prompt, expected: version })
+          setSaved(true)
+          setDraft(null)
+          reload()
+        } catch (err) {
+          setError(err.message)
+        } finally {
+          setSaving(false)
+        }
+      }
+      return h('div', { className: 'wr-writing', role: 'group', 'aria-label': title },
+        h('h3', { className: 'wr-writing-title' }, title),
+        writing.warning && h(Notice, { error: true }, writing.warning),
+        h('div', { className: 'wr-writing-choices' }, writing.choices.map(({ id, label }) =>
+          h(Button, { key: id, 'aria-pressed': preset === id, disabled: saving, onClick: () => change({ preset: id }) },
+            preset === id && h(Glyph, { name: 'check', size: 14 }), label))),
+        h('p', { className: 'wr-writing-rule' }, choice.body),
+        h('label', { htmlFor: inputId }, custom ? '自定义提示词' : '补充提示词（可选）',
+          h('span', { className: 'wr-meta', 'aria-hidden': true }, count + ' / ' + writing.limit)),
+        h('textarea', {
+          className: 'wr-textarea', id: inputId, value: prompt, disabled: saving, required: custom,
+          placeholder: writing.hint, rows: 3,
+          onChange: (event) => change({ prompt: event.target.value }),
+        }),
+        error && h(Notice, { error: true }, error),
+        h('div', { className: 'wr-writing-actions' },
+          h('span', { className: 'wr-meta', role: 'status' },
+            invalid || (saved ? '已保存，下次生成时使用。' : '仅对当前工作区生效，下次生成时使用。')),
+          h(Button, { variant: 'quiet', disabled: saving, onClick: () => change({ preset: 'brief', prompt: '' }) }, '恢复默认'),
+          h(Button, { disabled: saving || (!draft && !error), onClick: cancel }, '取消修改'),
+          h(Button, {
+            variant: 'primary', disabled: saving || !!invalid || (!draft && !writing.warning), onClick: save,
+          }, saving ? '正在保存…' : '保存设置')))
+    }
+
+    function ReportCard({ root, title, report, description, empty, action, expanded, toggle, generated }) {
       const [copyState, setCopyState] = useState('')
+      const heading = useRef(null)
+      const reveal = useRef(null)
+      const bodyId = React.useId()
+      function showResult() {
+        reveal.current = { previous: report }
+        generated()
+      }
+      React.useLayoutEffect(() => {
+        // Wait for the fresh report. The old shorter result can have very different scroll bounds.
+        if (!reveal.current || !report || reveal.current.previous === report) return
+        reveal.current = null
+        if (!expanded || !heading.current) return
+        const header = heading.current.closest('.wr-card-head')
+        const viewport = header.closest('.wr-page').getBoundingClientRect()
+        const rect = header.getBoundingClientRect()
+        if (rect.top < viewport.top || rect.bottom > viewport.bottom - 100) {
+          header.scrollIntoView({ block: 'start' })
+        }
+      }, [report, expanded])
       useEffect(() => setCopyState(''), [report?.content])
       async function copy() {
         try {
@@ -1196,17 +1373,35 @@ window.__ModuleLoader__.load({
           setCopyState('复制失败')
         }
       }
-      return h('section', { className: 'wr-card', 'aria-label': title },
+      function collapseFromEnd() {
+        toggle()
+        const button = heading.current
+        if (!button) return
+        button.focus({ preventScroll: true })
+        button.scrollIntoView({ block: 'nearest' })
+      }
+      const label = expanded ? '收起' : '展开'
+      const subtitle = [report?.name, description, report?.stale && '依据已更新'].filter(Boolean).join(' · ')
+      return h('section', { className: 'wr-card wr-report', 'aria-label': title, 'data-collapsed': !!report && !expanded },
         h('div', { className: 'wr-card-head' },
-          h('div', { className: 'wr-card-title' },
-            h('h3', null, title),
-            report || description ? h('span', { className: 'wr-meta' }, [report?.name, description].filter(Boolean).join(' · ')) : null),
+          h('h3', { className: 'wr-report-heading', 'aria-label': title }, report ? h('button', {
+            ref: heading, type: 'button', className: 'wr-report-toggle',
+            'aria-label': label + title, 'aria-expanded': expanded, 'aria-controls': bodyId,
+            'aria-describedby': bodyId + '-description', onClick: toggle,
+          },
+          h('span', { className: 'wr-tile' }, h(Glyph, { name: 'chevron' })),
+          h('span', { className: 'wr-card-title' },
+            h('span', { className: 'wr-report-name' }, title, h('span', { className: 'wr-report-state' }, label)),
+            h('span', { className: 'wr-meta', id: bodyId + '-description' }, subtitle))) : title),
           h('div', { className: 'wr-row' },
-            report ? h(Button, { variant: 'quiet', onClick: copy }, copyState || '复制 Markdown') : null, action)),
-        report?.stale ? h('p', { className: 'wr-note' }, '依据已更新。重新生成可更新这份评价。') : null,
-        children,
-        report ? h('div', { className: 'wr-card-body' }, h(ReportedMarkdown, { root, source: report.content }))
-          : h('p', { className: 'wr-note' }, empty))
+            report ? h(Button, { variant: 'quiet', onClick: copy }, copyState || '复制 Markdown') : null,
+            action(showResult))),
+        !report ? h('p', { className: 'wr-note' }, empty) :
+          h('div', { id: bodyId, hidden: !expanded }, expanded && h(React.Fragment, null,
+            report.stale ? h('p', { className: 'wr-note' }, '依据已更新，可重新生成以核对最新记录。') : null,
+            h('div', { className: 'wr-card-body' }, h(ReportedMarkdown, { root, source: report.content })),
+            h('div', { className: 'wr-report-bottom' },
+              h(Button, { variant: 'quiet', onClick: collapseFromEnd }, h(Glyph, { name: 'chevron' }), '收起正文')))))
     }
 
     function TemplateSettings({ root, templates, selected, chooseTemplate, reload, start, end }) {
@@ -1297,10 +1492,12 @@ window.__ModuleLoader__.load({
         error ? h(Notice, { error: true }, error) : null)
     }
 
-    function ReportSettings({ options, settings, children }) {
+    function ReportSettings({ options, settings, children, root, writing, draft, setDraft, reload }) {
       return h('details', { className: 'wr-card wr-settings' },
-        h('summary', null, children ? '模型与模板' : '模型设置'),
-        h('div', { className: 'wr-settings-grid' }, h(ModelField, { options, settings }), children))
+        h('summary', null, '模型设置',
+          writing && draft && h('span', { className: 'wr-writing-pending' }, '模板修改尚未保存')),
+        h('div', { className: 'wr-settings-grid' }, h(ModelField, { options, settings }), children),
+        writing && h(WritingEditor, { root, writing, draft, setDraft, reload }))
     }
 
     function JobNotice({ job, tag }) {
@@ -1321,6 +1518,8 @@ window.__ModuleLoader__.load({
     }
 
     function WeeklyView({ root, data, error, reload, options, settings, selection, chooseTemplate, job, tag, run }) {
+      const panel = useReportPanels(tag, reload)
+      const [draft, setDraft] = useState(null)
       const [generated, setGenerated] = useState(null)
       const provenance = generated && generated.name === data?.summary?.name && generated.content === data.summary.content
         ? [generated.model, options.data?.templates.find((item) => item.id === generated.template)?.name].filter(Boolean).join(' · ') : ''
@@ -1334,35 +1533,35 @@ window.__ModuleLoader__.load({
           ['周报状态', data ? data.summary ? '已生成' : '待生成' : '—', 'weekly'],
         ] }),
         error ? h(Notice, { error: true }, error) : null,
-        h(ReportSettings, { options, settings }, h(TemplateSettings, {
+        h(ReportSettings, { options, settings, root, writing: data?.writing, draft, setDraft, reload }, h(TemplateSettings, {
           root, templates: options.data?.templates ?? [], selected: selection, chooseTemplate, reload: options.reload,
           start: data?.start, end: data?.end,
         })),
         h(JobNotice, { job, tag }),
         h(ReportCard, {
-          root, title: '周报', report: data?.summary, description: provenance,
+          ...panel('summary'), root, title: '周报', report: data?.summary, description: provenance,
           empty: !data ? '正在读取周报…' : days ? '根据本周日志生成一份周报。' : '本周已有日志后即可生成周报。',
-          action: h(Button, {
+          action: (show) => h(Button, {
             variant: 'primary', disabled: !!job?.busy || !days,
             onClick: () => run(tag, '正在整理当周日志并生成周报…', () =>
               post('/summarize', { root, start: data.start, template: selection, ...settings.route }), (result) => {
               setGenerated(result)
-              reload()
+              show()
             }),
           }, h(Glyph, { name: 'spark' }), data?.summary ? '重新生成周报' : '生成周报'),
         }),
         h(ReportCard, {
-          root, title: '周报评价', report: data?.review,
-          empty: data?.summary ? '对照这一周的日志，查看成果的依据、周报遗漏和下一步建议。' : '生成周报后即可评价。',
-          action: h(Button, {
-            disabled: !!job?.busy || !data?.summary,
+          ...panel('review'), root, title: '周报评价', report: data?.review,
+          empty: data?.summary ? '对照本周日志评价周报。' : '生成周报后即可评价。',
+          action: (show) => h(Button, {
+            disabled: !!job?.busy || !data?.summary || !!draft,
             onClick: () => run(tag, '正在对照日志评价周报…', () =>
-              post('/week/review', { root, start: data.start, ...settings.route }), reload),
+              post('/week/review', { root, start: data.start, writingVersion: data.writing?.version, ...settings.route }), show),
           }, data?.review ? '重新评价' : 'AI 评价周报'),
         }))
     }
 
-    function Goals({ root, month, data, reload, job, tag, run, settings }) {
+    function Goals({ root, month, data, reload, job, tag, run, settings, reviewPanel }) {
       const key = `${NS}:goals:${JSON.stringify([root, month])}`
       const [draft, setDraft] = useState(() => {
         const cached = storedDraft(key)
@@ -1440,18 +1639,20 @@ window.__ModuleLoader__.load({
             h(Button, { variant: 'primary', disabled: saving || invalid, onClick: () => save(!!conflict) },
               conflict ? '用草稿覆盖目标' : '保存目标'))) : null),
         h(ReportCard, {
-          root, title: '目标达成情况', report: data.review,
+          ...reviewPanel, root, title: '目标达成情况', report: data.review,
           empty: goals.length ? '按验收标准检查日志、周报和月报，结果会标明达成状态、依据和差距。' : '保存目标后可以开始复盘。',
-          action: h(Button, {
+          action: (show) => h(Button, {
             variant: 'primary', disabled: !!job?.busy || saving || needsSave || !goals.length,
             onClick: () => run(tag, '正在逐条核对目标与报告依据…', () =>
-              post('/month/review', { root, month, ...settings.route }), reload),
+              post('/month/review', { root, month, ...settings.route }), show),
           }, data.review ? '重新复盘目标' : '复盘本月目标'),
         }))
     }
 
     function MonthlyView({ root, month, today, choose, openWeek, options, settings, resource, job, tag, run, mode, setMode }) {
       const { data, reload, error } = resource
+      const panel = useReportPanels(tag + mode, reload)
+      const [draft, setDraft] = useState(null)
       const count = data?.weeks.filter((week) => week.hasReport).length
       const [year, monthNumber] = month.split('-')
       return h('div', { className: 'wr-stack' },
@@ -1474,11 +1675,11 @@ window.__ModuleLoader__.load({
           h(Segments, {
             value: mode, items: [['summary', '月报'], ['goals', '月度目标']], onChange: setMode, label: '月报与目标视图',
           })),
-        h(ReportSettings, { options, settings }),
+        h(ReportSettings, { options, settings, root, writing: mode === 'summary' ? data?.writing : null, draft, setDraft, reload }),
         error ? h(Notice, { error: true }, error) : null,
         h(JobNotice, { job, tag }),
         !data ? h('p', { className: 'wr-note' }, error ? '无法读取当月数据。' : '正在读取当月数据…')
-          : mode === 'goals' ? h(Goals, { key: JSON.stringify([root, month]), root, month, data, reload, job, tag, run, settings })
+          : mode === 'goals' ? h(Goals, { key: JSON.stringify([root, month]), root, month, data, reload, job, tag, run, settings, reviewPanel: panel('review') })
             : h('div', { className: 'wr-stack' },
               h('div', { className: 'wr-wknames', role: 'group', 'aria-label': '当月各周的周报状态' },
                 data.weeks.map((week) => h(Button, {
@@ -1487,13 +1688,13 @@ window.__ModuleLoader__.load({
                 }, h('strong', null, `${shortDate(week.start)}起`), h('span', { className: 'wr-muted' },
                   week.hasReview ? '已评价' : week.hasReport ? '有周报' : '待生成')))),
               h(ReportCard, {
-                root, title: '月报', report: data.summary,
+                ...panel('summary'), root, title: '月报', report: data.summary,
                 empty: count ? '汇总各周周报和评价，并用当月日志补充。'
                   : data.journalDays ? '已有当月日志，可以先用日志生成月报。' : '有当月日志或周报后即可生成月报。',
-                action: h(Button, {
-                  variant: 'primary', disabled: !!job?.busy || (!count && !data.journalDays),
+                action: (show) => h(Button, {
+                  variant: 'primary', disabled: !!job?.busy || !!draft || (!count && !data.journalDays),
                   onClick: () => run(tag, '正在合并周报与当月日志…', () =>
-                    post('/month/summarize', { root, month, ...settings.route }), reload),
+                    post('/month/summarize', { root, month, writingVersion: data.writing?.version, ...settings.route }), show),
                 }, h(Glyph, { name: 'spark' }), data.summary ? '重新生成月报' : '生成月报'),
               })))
     }
@@ -1853,6 +2054,11 @@ window.__ModuleLoader__.load({
       const summaryKey = `${NS}:summary-draft:${JSON.stringify([root, threadId, date])}`
       const [summaryDraft, setSummaryDraft] = useState(() => pref(summaryKey))
       const [coverage, setCoverage] = useState(() => pref(summaryKey + ':coverage'))
+      const [summaryEdit, setSummaryEdit] = useState(() => {
+        const edit = storedDraft(summaryKey + ':edit')
+        return summaryDraft && edit?.base === summaryDraft && typeof edit.text === 'string' ? edit.text : null
+      })
+      const editingSummary = summaryEdit !== null
       const [older, setOlder] = useState([])
       const [loadingOlder, setLoadingOlder] = useState(false)
       const [loadError, setLoadError] = useState('')
@@ -1865,9 +2071,28 @@ window.__ModuleLoader__.load({
       const images = review ? [] : attachmentsIn(journal.text).filter((item) => item.image)
       const selected = images.filter((item) => imageRefs.includes(item.ref))
       const sendDisabled = !!job?.busy || loadingOlder || !threadId || (review ? !resource.data : !journal.ready)
-      const canSummarize = chatSummaryAvailable && turns.length > 0 && !job?.busy
+      const canSummarize = chatSummaryAvailable && turns.length > 0 && !job?.busy && !editingSummary
       const scroll = useRef(null)
       const request = useRef(null)
+      const composer = useRef(null)
+      const draftCard = useRef(null)
+      const revealDraft = useRef(false)
+
+      React.useLayoutEffect(() => {
+        // Reveal only a newly requested result. Restoring a draft must not move the chat.
+        if (!revealDraft.current || job?.busy) return
+        revealDraft.current = false
+        const card = draftCard.current
+        if (!card || !card.getClientRects().length) return
+        const page = card.closest('.wr-page')
+        const bounds = page.getBoundingClientRect()
+        const result = card.getBoundingClientRect()
+        const overflow = result.bottom - bounds.bottom + 16
+        // Leave the composer above the draft, even when the draft exceeds one screen.
+        const top = composer.current.getBoundingClientRect().top
+        const start = Math.max(top, result.top - bounds.height / 3)
+        if (overflow > 0) page.scrollTop += Math.max(0, Math.min(overflow, start - bounds.top - 12))
+      }, [summaryDraft, editingSummary, job?.busy])
 
       useEffect(() => {
         const node = scroll.current
@@ -1947,12 +2172,27 @@ window.__ModuleLoader__.load({
             (result.batchCount > 1 ? ' · 分 ' + result.batchCount + ' 段汇总' : '') : ''
           setCoverage(info)
           remember(summaryKey + ':coverage', info)
+          revealDraft.current = true
+          editSummary(null)
           setSummaryDraft(result.content)
           remember(summaryKey, result.content)
         }, { flushJournal: false })
       }
 
+      function editSummary(text) {
+        setSummaryEdit(text)
+        remember(summaryKey + ':edit', text === null ? '' : JSON.stringify({ base: summaryDraft, text }))
+      }
+
+      function saveSummaryEdit() {
+        if (!summaryEdit?.trim()) return
+        setSummaryDraft(summaryEdit)
+        remember(summaryKey, summaryEdit)
+        editSummary(null)
+      }
+
       function discardSummary() {
+        editSummary(null)
         setSummaryDraft('')
         remember(summaryKey, '')
         remember(summaryKey + ':coverage', '')
@@ -1960,14 +2200,13 @@ window.__ModuleLoader__.load({
       }
 
       function addSummary() {
-        if (!summaryDraft || job?.busy || !organized.ready) return
+        if (!summaryDraft || editingSummary || job?.busy || !organized.ready) return
         run(tag, '正在加入整理记录…', () => post('/journal/organized/add', {
           root, date, content: summaryDraft,
         }), (result) => {
           journalUpdated(result.name)
           discardSummary()
           setSummaryMessage(result.unchanged ? '这份整理稿已经加入过了。' : `已加入 ${shortDate(date)} 的整理记录。`)
-          setOrganizedOpen(true)
         })
       }
 
@@ -2006,7 +2245,8 @@ window.__ModuleLoader__.load({
         resource.error || threads.error ? h(Notice, { error: true }, resource.error || threads.error) : null,
         h(JournalError, { journal }),
         h(JobNotice, { job, tag }),
-        h('section', { className: 'wr-card', 'aria-label': review ? '当前复盘对话' : '当前 AI 对话' },
+        h('section', { className: 'wr-stack', 'aria-label': review ? '当前复盘对话' : '当前 AI 对话' },
+        h('div', { className: 'wr-card wr-chat-window' },
           h('div', { className: 'wr-card-head wr-chat-controls' },
             h('div', { className: 'wr-thread-picker' },
               h('h3', { className: 'wr-sr-only' }, currentThread?.title ?? (review ? '复盘对话' : '当前对话')), picker),
@@ -2064,16 +2304,7 @@ window.__ModuleLoader__.load({
                         sources.length ? h('ul', null, sources.map(({ url, title }) => h('li', { key: url },
                           h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, title || url)))) : null) : null))
                 })),
-          !review && summaryDraft ? h('section', {
-            className: 'wr-card-body wr-stack', 'aria-label': '本次对话整理稿',
-          }, h('h3', null, '本次对话整理稿'), coverage ? h('span', { className: 'wr-meta' }, coverage) : null,
-          h(ReportedMarkdown, { root, source: summaryDraft }),
-          h('div', { className: 'wr-row' },
-            h(Button, { variant: 'primary', disabled: !!job?.busy || !organized.ready || organized.status === 'conflict',
-              onClick: addSummary }, '加入整理记录'),
-            h(Button, { variant: 'quiet', disabled: !!job?.busy, onClick: discardSummary }, '关闭整理稿'))) : null,
-          h('form', { className: 'wr-chat-compose', onSubmit: (event) => { event.preventDefault(); send() } },
-            summaryMessage ? h(Notice, null, summaryMessage) : null,
+          h('form', { className: 'wr-chat-compose', ref: composer, onSubmit: (event) => { event.preventDefault(); send() } },
             h('textarea', {
               className: 'wr-textarea', 'aria-label': review ? '复盘内容' : '对话内容', value: prompt, maxLength: 12000,
               onChange: (event) => change(event.target.value), placeholder: review
@@ -2099,7 +2330,36 @@ window.__ModuleLoader__.load({
               h('span', { className: 'wr-meta wr-fill' }, '回车发送 · Shift + 回车换行'),
               h(Button, {
                 type: 'submit', variant: 'primary', disabled: sendDisabled || !prompt.trim(),
-              }, '发送')))))
+              }, '发送')))),
+        !review && summaryDraft ? h('section', {
+          className: 'wr-card wr-chat-draft', 'aria-label': '本次对话整理稿', ref: draftCard,
+        },
+        h('div', { className: 'wr-card-head' },
+          h(JournalTitle, { name: '本次对话整理稿', organized: true, detail: [date, coverage].filter(Boolean).join(' · ') }),
+          h('span', { className: 'wr-draft-status' }, editingSummary ? '编辑中' : '待确认'),
+          !editingSummary && h(Button, {
+            disabled: !!job?.busy,
+            onClick: () => {
+              revealDraft.current = true
+              editSummary(summaryDraft)
+              requestAnimationFrame(() => draftCard.current?.querySelector('textarea')?.focus())
+            },
+          }, h(Glyph, { name: 'pen' }), '编辑')),
+        h('div', { className: 'wr-card-body' }, editingSummary
+          ? h('textarea', {
+            className: 'wr-textarea', 'aria-label': '编辑本次对话整理稿', value: summaryEdit, spellCheck: false,
+            onChange: (event) => editSummary(event.target.value),
+          })
+          : h(ReportedMarkdown, { root, source: summaryDraft })),
+        editingSummary ? h('div', { className: 'wr-card-foot' },
+          h('span', { className: 'wr-meta' }, summaryEdit.trim() ? '支持 Markdown，保存后可预览。' : '整理稿不能为空。'),
+          h(Button, { variant: 'quiet', onClick: () => editSummary(null) }, '取消修改'),
+          h(Button, { variant: 'primary', disabled: !summaryEdit.trim(), onClick: saveSummaryEdit }, '保存修改'))
+        : h('div', { className: 'wr-card-foot' },
+          h(Button, { variant: 'quiet', disabled: !!job?.busy, onClick: discardSummary }, '关闭整理稿'),
+          h(Button, { variant: 'primary', disabled: !!job?.busy || !organized.ready || organized.status === 'conflict',
+            onClick: addSummary }, '加入整理记录'))) : null,
+        summaryMessage ? h(Notice, null, summaryMessage) : null))
     }
 
     const historyKinds = {
@@ -2645,7 +2905,7 @@ window.__ModuleLoader__.load({
         })
       } else if (view === 'monthly') {
         content = h(MonthlyView, {
-          ...active, month, today, choose: setMonth, mode: monthMode, setMode: setMonthMode, resource: monthly,
+          ...active, key: root, month, today, choose: setMonth, mode: monthMode, setMode: setMonthMode, resource: monthly,
           openWeek: (day) => move(() => { changeDate(day); setView('weekly') }),
         })
       } else if (view === 'chat') {

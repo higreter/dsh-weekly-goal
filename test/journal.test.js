@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import { apply } from '../index.js'
+import { mountGoPanel } from '../go-panel.js'
 
 const date = '2026-12-09'
 
@@ -115,6 +116,58 @@ test('Template copies cannot overwrite each other or a newer custom edit', async
   await call('/template/save', { name, original: name, expected, body: '旧稿' }, 'POST', 409)
 })
 
+test('Weekly reviews and monthly reports use separate, versioned writing instructions', async (t) => {
+  const { call, requests, folder } = await setup(t)
+  const start = '2026-12-07'
+  const month = '2026-12'
+  const week = () => call('/week', { start }, 'GET')
+  const monthly = () => call('/month', { month }, 'GET')
+  const save = (writing, preset, prompt, expected = 200) => call('/report-style/save', {
+    kind: writing.kind, preset, prompt, expected: writing.version,
+  }, 'POST', expected)
+  await call('/save', { content: '核验了 36 张单据。' })
+  await call('/summarize', { start })
+  const review = (await week()).writing
+  const summary = (await monthly()).writing
+  assert.equal(review.preset, 'brief')
+  assert.equal(summary.preset, 'brief')
+  await call('/week/review', { start })
+  assert.match(requests.at(-1).system, /最多 3 条/)
+  await call('/month/summarize', { month })
+  assert.match(requests.at(-1).system, /至多 5 条/)
+  assert.doesNotMatch(requests.at(-1).system, /记录覆盖/)
+  const previous = (await monthly()).summary.content
+  const count = requests.length
+  await save(review, 'issues', '只看延期风险')
+  await save(summary, 'custom', '交付物按项目列成表格')
+  await save(review, 'check', '过时的设置', 409)
+  await call('/week/review', { start, writingVersion: review.version }, 'POST', 409)
+  await call('/month/summarize', { month, writingVersion: summary.version }, 'POST', 409)
+  await save(summary, 'custom', '  ', 400)
+  await save(summary, 'issues', '', 400)
+  await save(review, 'brief', '字'.repeat(601), 400)
+  assert.equal((await monthly()).summary.content, previous)
+  assert.equal(requests.length, count)
+  assert.equal((await week()).writing.prompt, '只看延期风险')
+  assert.equal((await monthly()).writing.preset, 'custom')
+  await call('/week/review', { start })
+  assert.match(requests.at(-1).system, /按影响从大到小排列/)
+  assert.match(requests.at(-1).system, /只看延期风险/)
+  assert.doesNotMatch(requests.at(-1).system, /交付物按项目列成表格/)
+  await call('/month/summarize', { month })
+  assert.match(requests.at(-1).system, /交付物按项目列成表格/)
+  assert.match(requests.at(-1).system, /不要编造信息/)
+  assert.doesNotMatch(requests.at(-1).system, /只看延期风险|本月概览|至多 5 条/)
+  await call('/summarize', { start })
+  assert.doesNotMatch(requests.at(-1).system, /只看延期风险|交付物按项目列成表格/)
+  await writeFile(join(folder, '模板', '月报.json'), '{')
+  const invalid = await monthly()
+  assert.match(invalid.writing.warning, /格式有误/)
+  assert(invalid.summary.content)
+  await save(invalid.writing, 'brief', '')
+  assert.equal((await monthly()).writing.prompt, '')
+})
+
 test('Web lookup and personal history use separate sources', async (t) => {
   const { call, searches } = await setup(t)
   const send = (prompt) => call('/chat/send', { conversation: randomUUID(), id: randomUUID(), prompt, webSearch: true })
@@ -138,4 +191,63 @@ test('Long summaries include message endings and only the selected date', async 
   const inputs = JSON.stringify(requests.map((r) => r.messages))
   assert(!inputs.includes('前一天的内容'))
   for (let i = 0; i < 4; i++) assert(inputs.includes('验收编号ZB-' + i))
+})
+
+test('A native chat draft is editable by date and only the approved revision is added', async () => {
+  const panels = {}
+  const writes = []
+  const api = async (path, args) => {
+    if (path === '/bootstrap') return { workspaces: [{ path: 'project' }] }
+    if (path === '/chat/threads') return { conversations: [{ id: 'topic' }] }
+    if (path === '/chat/thread') return { turns: [{ date, prompt: '今天的任务', reply: '已核验' }] }
+    if (path === '/entry' || path === '/entry/ai') return { content: '' }
+    if (path === '/chat/journal-summary') return { turnCount: 1, content: '核对 36 张' }
+    writes.push({ path, ...args })
+    return {}
+  }
+  mountGoPanel({ dshGo: { panel: (id, panel) => { panels[id] = panel } } }, api, () => date)
+  const panel = panels['weekly-work']
+  const run = (action, value = {}) => panel.actions[action]({}, { value })
+  const render = () => panel.view({}, { components: ['form', 'textField'] })
+  const argsOf = (view, id) => {
+    if (!view || typeof view !== 'object') return
+    if (view.id === id && view.args) return view.args
+    for (const child of Object.values(view)) {
+      const args = argsOf(child, id)
+      if (args) return args
+    }
+  }
+  await run('module', { name: 'chat' })
+  await render()
+  await run('chat-summary')
+  await new Promise((resolve) => setImmediate(resolve))
+  const first = await render()
+  const edit = argsOf(first, 'chat-summary-edit')
+  assert(edit?.token)
+  await run('chat-summary-edit', edit)
+  const page = argsOf(await render(), 'chat-summary-save')
+  await run('chat-summary-change', { ...page, value: '核对 35 张' })
+  await run('date', { value: '2026-12-10' })
+  assert(!JSON.stringify(await render()).includes('本次对话整理稿'))
+  await run('date', { value: date })
+  await render()
+  let data
+  const stop = panel.data({}, (next) => { data = next })
+  assert.equal(data.summaryBody, '核对 35 张')
+  await run('chat-summary-revert', edit)
+  const restored = await render()
+  assert(JSON.stringify(restored).includes('核对 36 张'))
+  await run('chat-summary-edit', argsOf(restored, 'chat-summary-edit'))
+  const save = argsOf(await render(), 'chat-summary-save')
+  const submit = (text) => run('chat-summary-save', { ...save, values: { 'data.summaryBody': text } })
+  assert((await submit('  ')).toast)
+  await submit('核对 **35 张**')
+  const revised = await render()
+  assert(JSON.stringify(revised).includes('核对 **35 张**'))
+  await run('chat-summary-add', argsOf(first, 'chat-summary-add'))
+  assert.deepEqual(writes, [])
+  await run('chat-summary-add', argsOf(revised, 'chat-summary-add'))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(writes, [{ path: '/journal/organized/add', root: 'project', date, content: '核对 **35 张**' }])
+  stop()
 })

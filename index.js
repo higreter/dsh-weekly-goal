@@ -611,6 +611,94 @@ const EVIDENCE_RULES = [
   DAILY_SOURCES_RULE,
 ].join('\n')
 
+// These instructions belong to the workspace. Keep them separate from weekly report
+// Markdown templates so changing the review never changes the report being reviewed.
+const WRITING_LIMIT = 600
+const WRITING = {
+  'week-review': {
+    file: '周报评价.json',
+    hint: '例如，只指出影响交付的问题，每条给出原文依据。总共不超过 100 字。',
+    choices: [
+      { id: 'brief', label: '精简点评', body: '最多 3 条，正文不超过 150 字。先给最重要的判断和依据，再写最值得改的一点。有具体行动才写建议，不复述整份周报。' },
+      { id: 'issues', label: '只看问题', body: '只列影响判断的遗漏、矛盾或未完成的承诺。每条写明问题、依据和改法，按影响从大到小排列，最多 3 条。没有明确问题时只写一句结论。' },
+      { id: 'check', label: '数据核查', body: '逐项核对周报与日志中的数量、单位和统计范围。用表格列出「指标｜周报数值｜日志依据｜差异」，只列需要核实的项。没有可核对数据时用一句话说明。' },
+      { id: 'full', label: '完整评阅', body: '按「可确认的成果」「周报的遗漏或证据问题」「下一步建议」分段写。每条评价给出具体依据，建议要能直接执行。' },
+    ],
+  },
+  month: {
+    file: '月报.json',
+    hint: '例如，给主管看。只写已交付的项目、关键数字和剩余风险，控制在 200 字内。',
+    choices: [
+      { id: 'brief', label: '成果速览', body: '按重要性列出至多 5 条，正文不超过 250 字。每条直接写做成了什么、产生了什么结果。仅在影响交付时补一句未解决的问题。不要逐周罗列。' },
+      { id: 'projects', label: '按项目汇总', body: '每个项目只出现一次，用项目名作小标题。先写本月实际交付与关键数字，再写当前进度、阻碍和已明确的下一步。省略没有内容的项。' },
+      { id: 'metrics', label: '数据汇总', body: '用表格展示「指标｜本月结果｜变化｜统计口径」。只对比口径一致的数据，区分累计值与新增量。表格后只解释有依据的异常，不推测原因。' },
+      { id: 'full', label: '完整月报', body: '按「本月概览」「成果与数据」「问题与后续」「记录覆盖」分段写。概览只给核心结论，记录覆盖只说明会影响结论的缺口。' },
+    ],
+  },
+}
+const CUSTOM_WRITING = { id: 'custom', label: '自定义', body: '完全按照下方提示词组织正文，不套用预设结构。' }
+
+function writingSpec(kind) {
+  if (typeof kind !== 'string' || !Object.hasOwn(WRITING, kind)) {
+    throw Object.assign(new Error('未知的报告类型'), { status: 400 })
+  }
+  return WRITING[kind]
+}
+
+function normalizeWriting(spec, input) {
+  const { preset, prompt } = input ?? {}
+  if (preset !== 'custom' && !spec.choices.some((item) => item.id === preset)) {
+    throw Object.assign(new Error('请重新选择此报告的模板'), { status: 400 })
+  }
+  if (typeof prompt !== 'string' || Array.from(prompt).length > WRITING_LIMIT) {
+    throw Object.assign(new Error(`提示词最多 ${WRITING_LIMIT} 字`), { status: 400 })
+  }
+  if (preset === 'custom' && !prompt.trim()) {
+    throw Object.assign(new Error('请填写自定义提示词'), { status: 400 })
+  }
+  return { preset, prompt: prompt.trim() }
+}
+
+async function readWriting(folder, kind) {
+  const spec = writingSpec(kind)
+  const raw = await readEntry(templateFolder(folder), spec.file)
+  const options = {
+    kind, choices: [...spec.choices, CUSTOM_WRITING], hint: spec.hint, limit: WRITING_LIMIT,
+    version: versionOf(raw), preset: 'brief', prompt: '',
+  }
+  if (!raw) return options
+  try {
+    return { ...options, ...normalizeWriting(spec, JSON.parse(raw)) }
+  } catch {
+    // Even if someone edited the JSON by hand, existing reports must still be readable.
+    return { ...options, warning: spec.file + ' 格式有误，请重新选择模板并保存设置。' }
+  }
+}
+
+async function saveWriting(folder, input) {
+  const spec = writingSpec(input.kind)
+  const writing = normalizeWriting(spec, input)
+  if (typeof input.expected !== 'string') throw Object.assign(new Error('请重新打开模板设置'), { status: 400 })
+  await writeDocument(templateFolder(folder), spec.file, JSON.stringify(writing, null, 2) + '\n', {
+    expected: input.expected, conflict: '模板设置已在其他页面更新，请重新载入后再保存。',
+  })
+}
+
+async function reportInstructions(folder, kind, expected, task) {
+  const writing = await readWriting(folder, kind)
+  if (writing.warning) throw new Error(writing.warning)
+  if (expected !== undefined && writing.version !== expected) {
+    throw Object.assign(new Error('模板设置已在其他页面更新，请重新打开当前页面确认后再生成。'), { status: 409 })
+  }
+  const choice = writing.choices.find((item) => item.id === writing.preset)
+  return [
+    EVIDENCE_RULES, task,
+    '只写正文。合并重复事项，省略空栏目、开场白、客套表扬和泛泛的建议。不要重复列出资料来源。',
+    '写作模板：' + choice.body,
+    writing.prompt && '以下是用户的写作要求。重点、格式、篇幅与模板冲突时优先采用用户要求。事实和数据仍须以素材为准。\n' + writing.prompt,
+  ].filter(Boolean).join('\n')
+}
+
 async function reviewWeek(ctx, folder, start, route) {
   const dates = weekDates(start)
   const entries = await readDays(folder, dates)
@@ -624,7 +712,8 @@ async function reviewWeek(ctx, folder, start, route) {
   ])
   const result = await complete(ctx, {
     route,
-    system: `${EVIDENCE_RULES}\n评阅周报并对照当周日志，按「可确认的成果」「周报的遗漏或证据问题」「下一步建议」输出。写明评价依据，给出可落实的改进。`,
+    system: await reportInstructions(folder, 'week-review', route.writingVersion,
+      '评阅周报并对照当周日志。只评价记录支持的事实和差距，不猜测个人表现。'),
     messages: [message('user', `评价 ${dates[0]} 至 ${dates[6]} 的周报。\n\n${sources}`)],
   })
   const [latestReport, latestEntries] = await Promise.all([readReport(folder, summary.name), readDays(folder, dates)])
@@ -671,11 +760,11 @@ async function summarizeMonth(ctx, folder, month, route) {
   const documents = monthSources(snapshot, true)
   if (documents.length === 0) throw new Error('这个月还没有日志或周报')
   const { text: materials, sources } = await sourceContext(folder, documents)
-  const gaps = snapshot.weeks.filter((week) => !week.summary).map((week) => week.key)
   const result = await complete(ctx, {
     route,
-    system: `${EVIDENCE_RULES}\n以周报为主、当月日志为补充，汇总跨周成果、关键数据、问题和下月行动。按「本月概览」「成果与数据」「问题与后续」「记录覆盖」输出。跨月周报只纳入能归到当月的事项，无法归属的注明待确认。`,
-    messages: [message('user', `总结 ${snapshot.first} 至 ${snapshot.end}。未生成周报的周次：${gaps.join('、') || '无'}。\n\n${materials}`)],
+    system: await reportInstructions(folder, 'month', route.writingVersion,
+      '以周报为主、当月日志为补充，周报评价只用于核实遗漏。跨月周报只纳入能归到当月的事项，无法归属的不得计入。'),
+    messages: [message('user', `总结 ${snapshot.first} 至 ${snapshot.end}。\n\n${materials}`)],
   })
   const name = `${month} 月报.md`
   await writeDocument(folder, name, titleReport(withEvidence(result.text, sources), `${month} 月报`), {
@@ -1277,12 +1366,12 @@ function panelRoutes(rootCtx) {
 
   // One week: which days have entries, and the summary file when it exists.
   get('/week', async (params) => {
-    const folder = folderOf(params.get('root'))
+    const folder = panelFolder(rootCtx, params.get('root'))
     const start = params.get('start')
     const dates = weekDates(start)
     const entries = await readDays(folder, dates)
     const reports = await weekReports(folder, dates, entries)
-    return ok({ ...reports, folder, dates, days: entries.map(dayStats) })
+    return ok({ ...reports, folder, dates, days: entries.map(dayStats), writing: await readWriting(folder, 'week-review') })
   })
 
   // Which templates this workspace can offer. Cheap (filesystem only), so the
@@ -1365,6 +1454,12 @@ function panelRoutes(rootCtx) {
     return ok(await summarizeWeek(rootCtx, root, start, { route: payload, template }))
   })
 
+  post('/report-style/save', async (payload) => {
+    const folder = panelFolder(rootCtx, payload.root)
+    await saveWriting(folder, payload)
+    return ok()
+  })
+
   post('/week/review', async (payload) => {
     const folder = panelFolder(rootCtx, payload.root)
     await reviewWeek(rootCtx, folder, payload.start, payload)
@@ -1377,6 +1472,7 @@ function panelRoutes(rootCtx) {
     const { days, weeks, summary, goalFile, review } = await monthSnapshot(folder, month)
     return ok({
       month, journalDays: days.length, summary, review, goals: goalFile.goals, goalsVersion: goalFile.version,
+      writing: await readWriting(folder, 'month'),
       weeks: weeks.map(({ key, start, end, summary, review }) => ({
         key, start, end, hasReport: !!summary, hasReview: !!review && !review.stale,
       })),
