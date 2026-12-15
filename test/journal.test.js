@@ -55,7 +55,7 @@ async function setup(t) {
     assert.equal(status, expected, path + ' ' + (body.error ?? ''))
     return body
   }
-  return { call, folder: join(root, '周报'), requests, searches }
+  return { call, folder: join(root, '周报'), requests, searches, routes, root, llm: services.llm }
 }
 
 test('A correction survives staging and exact retries are idempotent', async (t) => {
@@ -191,6 +191,118 @@ test('Long summaries include message endings and only the selected date', async 
   const inputs = JSON.stringify(requests.map((r) => r.messages))
   assert(!inputs.includes('前一天的内容'))
   for (let i = 0; i < 4; i++) assert(inputs.includes('验收编号ZB-' + i))
+})
+
+test('Chat and reflection stream real deltas, save only complete replies and deduplicate retries', async (t) => {
+  const { root, call, routes, llm } = await setup(t)
+  for (const path of ['/chat/send', '/review/send']) {
+    const conversation = randomUUID()
+    const data = { root, date, conversation, prompt: '今天读了红楼梦', id: randomUUID() }
+    let interrupt = true
+    let events
+    llm.stream = async function* () {
+      yield { type: 'text-delta', text: '读了《红' }
+      assert.deepEqual(events, [{ delta: '读了《红' }])
+      if (interrupt) throw new Error('中断')
+      yield { type: 'text-delta', text: '楼梦》。' }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    }
+    const send = async () => {
+      events = []
+      const request = Readable.from([Buffer.from(JSON.stringify(data))])
+      Object.assign(request, { headers: { accept: 'application/x-ndjson' }, method: 'POST', url: path })
+      await routes.get(path)(request, {
+        writeHead(status, headers) {
+          assert.equal(status, 200)
+          assert.match(headers['Content-Type'], /application\/x-ndjson/)
+        },
+        write(line) { events.push(JSON.parse(line)) },
+        end() {},
+      })
+      return events.at(-1)
+    }
+    const read = () => call('/chat/thread', { id: conversation }, 'GET')
+    assert.match((await send()).error, /中断/)
+    assert.equal((await read()).turns.length, 0)
+    interrupt = false
+    const result = await send()
+    assert.equal(result.turn.reply, '读了《红楼梦》。')
+    assert.equal(events.length, 3)
+    assert.deepEqual(await send(), result)
+    assert.equal(events.length, 1)
+    assert.equal((await read()).turns.length, 1)
+  }
+})
+
+test('Native chat updates the same bounded window before refresh and restores interrupted drafts', async () => {
+  const panels = {}
+  const turns = []
+  const scope = {}
+  let data, finish, refreshed, release
+  const api = async (path, args, onDelta) => {
+    if (path === '/bootstrap') return { workspaces: [{ path: 'project' }] }
+    if (path === '/chat/threads') return { conversations: [{ id: 'topic' }] }
+    if (path === '/chat/thread') return { turns: turns.slice() }
+    if (path === '/entry' || path === '/entry/ai') return { content: '' }
+    assert.equal(path, '/chat/send')
+    onDelta('你读了《红')
+    await new Promise((resolve) => { release = resolve })
+    if (args.prompt === '发送失败') throw new Error('网络中断')
+    const turn = { ...args, reply: '你读了《红楼梦》。' }
+    turns.push(turn)
+    return { turn }
+  }
+  mountGoPanel({ dshGo: {
+    panel: (id, panel) => { panels[id] = panel },
+    refresh: () => finish(),
+  } }, api, () => date)
+  const panel = panels['weekly-work']
+  const render = () => panel.view(scope, { components: ['form', 'textField'] })
+  const submit = async (text) => {
+    refreshed = new Promise((resolve) => { finish = resolve })
+    const { patch } = await panel.actions['chat-send'](scope, {
+      value: { id: 'topic', date, values: { 'data.prompt': text } },
+    })
+    assert.equal(patch.prompt, '')
+    assert.equal(patch.sending, true)
+    assert(patch.chatWindow.includes(text))
+  }
+  await panel.actions.module(scope, { value: { name: 'chat' } })
+  const stop = panel.data(scope, (next) => { data = next })
+  const fields = []
+  JSON.stringify(await render(), (key, node) => {
+    if (node?.bind === 'data.chatWindow') fields.push(node)
+    return node
+  })
+  assert.equal(fields.length, 1)
+  assert.equal(fields[0].readOnly, true)
+  assert.equal(fields[0].multiline, true)
+  assert.equal(fields[0].maxLines, 8)
+  await submit('今天读了红楼梦')
+  assert.match(data.chatWindow, /你读了《红$/)
+  assert.equal(turns.length, 0)
+  release()
+  await refreshed
+  assert.equal(data.sending, false)
+  assert.equal(data.prompt, '')
+  assert.match(data.chatWindow, /你读了《红楼梦》。/)
+  const saved = data.chatWindow
+  await submit('发送失败')
+  release()
+  await refreshed
+  assert.equal(data.prompt, '发送失败')
+  assert.match(data.chatWindow, /网络中断/)
+  await render()
+  assert.equal(data.chatWindow, saved)
+  assert.equal(data.prompt, '发送失败')
+  await submit('切换到别处')
+  await panel.actions['chat-mode'](scope, { value: { value: 'reflection' } })
+  await render()
+  const other = data
+  release()
+  await refreshed
+  assert.equal(data, other)
+  stop()
 })
 
 test('A native chat draft is editable by date and only the approved revision is added', async () => {

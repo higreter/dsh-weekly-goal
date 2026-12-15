@@ -332,6 +332,7 @@ window.__ModuleLoader__.load({
 .wr-chat-scroll {
   height: clamp(200px, calc(100dvh - 530px), 680px);
   overflow: auto;
+  overscroll-behavior-y: contain;
   overflow-anchor: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -716,6 +717,51 @@ window.__ModuleLoader__.load({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       })
+    }
+
+    async function streamChat(path, payload, onDelta) {
+      const response = await fetch(API + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+        body: JSON.stringify(payload),
+      })
+      let result
+      if (response.headers.get('content-type')?.includes('application/x-ndjson')) {
+        const readLine = (line) => {
+          if (!line.trim()) return
+          const event = JSON.parse(line)
+          if (typeof event.delta === 'string') onDelta(event.delta)
+          else result = event
+        }
+        const reader = response.body?.getReader()
+        if (reader) {
+          const decoder = new TextDecoder()
+          let pending = ''
+          try {
+            for (;;) {
+              const { value, done } = await reader.read()
+              pending += decoder.decode(value, { stream: !done })
+              const lines = pending.split('\n')
+              pending = lines.pop()
+              for (const line of lines) readLine(line)
+              if (done) break
+            }
+            readLine(pending)
+          } finally {
+            reader.releaseLock()
+          }
+        } else {
+          (await response.text()).split('\n').forEach(readLine)
+        }
+      } else {
+        // Compatible with a host still serving the previous JSON endpoint.
+        result = await response.json().catch(() => null)
+      }
+      if (!response.ok || !result?.ok || !result.turn) {
+        throw Object.assign(new Error(result?.error || (response.ok ? '回复中断，请重试' : `请求失败（HTTP ${response.status}）`)),
+          { status: result?.status ?? response.status })
+      }
+      return result
     }
 
     function useResource(path) {
@@ -2035,6 +2081,9 @@ window.__ModuleLoader__.load({
           : null)
     }
 
+    // Keep earlier Markdown replies stable while the current reply streams.
+    const ChatMarkdown = React.memo ? React.memo(ReportedMarkdown) : ReportedMarkdown
+
     function ChatView({
       root, date, threadId, journal, organized, threads, resource, options, settings, job, tag, run,
       webSearchAvailable, chatSummaryAvailable, journalUpdated,
@@ -2065,6 +2114,12 @@ window.__ModuleLoader__.load({
       const latest = resource.data?.turns ?? []
       const loadedIds = new Set(older.map((item) => item.id))
       const turns = older.length ? [...older, ...latest.filter((turn) => !loadedIds.has(turn.id))] : latest
+      const [pendingTurn, setPendingTurn] = useState(null)
+      const saved = pendingTurn && turns.some((turn) => turn.id === pendingTurn.id)
+      const visibleTurns = pendingTurn && !saved ? [...turns, pendingTurn] : turns
+      useEffect(() => {
+        if (saved) setPendingTurn(null)
+      }, [saved])
       const reviewScope = review ? referenceScope ?? turns.at(-1)?.reviewScope ?? '' : ''
       const conversations = threads.data?.conversations ?? []
       const currentThread = conversations.find(({ id }) => id === threadId)
@@ -2094,10 +2149,11 @@ window.__ModuleLoader__.load({
         if (overflow > 0) page.scrollTop += Math.max(0, Math.min(overflow, start - bounds.top - 12))
       }, [summaryDraft, editingSummary, job?.busy])
 
-      useEffect(() => {
+      const follow = useRef(true)
+      React.useLayoutEffect(() => {
         const node = scroll.current
-        if (node) node.scrollTop = node.scrollHeight
-      }, [turns.at(-1)?.id])
+        if (node && follow.current) node.scrollTop = node.scrollHeight
+      }, [visibleTurns.at(-1)?.id, visibleTurns.at(-1)?.reply])
 
       function change(text) {
         setPrompt(text)
@@ -2139,21 +2195,26 @@ window.__ModuleLoader__.load({
         run(tag, 'AI 正在回复…',
           async () => {
             try {
-              return await post(review ? '/review/send' : '/chat/send', {
+              follow.current = true
+              setPendingTurn({ id, prompt: text, date: chatDate, reply: '', imageCount: imagePaths.length })
+              if (submitted === text) setPrompt('')
+              return await streamChat(review ? '/review/send' : '/chat/send', {
                 root, date: chatDate, id, conversation: threadId, prompt: text,
                 includeToday: !review && includeToday, memory: !review && memory, images: imagePaths, webSearch: online, ...settings.route,
                 ...(review ? { reviewScope } : {}),
-              })
+              }, (delta) => setPendingTurn((turn) => turn?.id === id ? { ...turn, reply: turn.reply + delta } : turn))
             } catch (error) {
+              setPendingTurn(null)
+              setPrompt((current) => current || submitted)
               if (review && error.status === 404) throw new Error('请重新启用周报插件，再继续复盘。')
               throw error
             }
           },
-          () => {
+          ({ turn }) => {
+            setPendingTurn(turn)
             request.current = null
             if (text === submitted && (pref(key) === submitted || !pref(key))) {
               remember(key, '')
-              setPrompt((current) => current === submitted ? '' : current)
             }
             if (older.length) setOlder(turns)
             resource.reload()
@@ -2278,15 +2339,20 @@ window.__ModuleLoader__.load({
                   }
                 },
               }) : null)),
-          h('div', { className: 'wr-card-body wr-chat-scroll', ref: scroll, role: 'log', 'aria-live': 'polite' },
+          h('div', {
+            className: 'wr-card-body wr-chat-scroll', ref: scroll, role: 'log', 'aria-live': 'polite',
+            onScroll: ({ currentTarget: box }) => {
+              follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 40
+            },
+          },
             resource.data?.total > turns.length ? h(Button, { variant: 'quiet', disabled: loadingOlder || !!job?.busy, onClick: loadOlder },
               loadingOlder ? '正在加载…' : `查看更早的消息 · 显示最近 ${turns.length} / ${resource.data.total} 轮`) : null,
             loadError ? h(Notice, { error: true }, loadError) : null,
-            !resource.data ? h('p', { className: 'wr-muted' }, resource.error ? '暂时无法读取这段对话。' : '正在读取对话…')
-              : !turns.length ? h('p', { className: 'wr-muted' }, review
+            !resource.data && !pendingTurn ? h('p', { className: 'wr-muted' }, resource.error ? '暂时无法读取这段对话。' : '正在读取对话…')
+              : !visibleTurns.length ? h('p', { className: 'wr-muted' }, review
                 ? '想复盘什么？可以说说实际发生了什么、哪一步卡住了，或你最想弄清楚的问题。'
                 : '可以聊聊今天想记的事，或者让 AI 读图、整理已写下的内容。')
-                : turns.map((turn) => {
+                : visibleTurns.map((turn) => {
                   const reference = turn.task?.range ? taskRangeText(turn.task.range) : ''
                   const caption = [turn.date, reference, turn.imageCount ? `${turn.imageCount} 张图片` : ''].filter(Boolean).join(' · ')
                   const sources = (turn.webSources ?? []).filter((source) => /^https?:\/\//i.test(source.url))
@@ -2298,7 +2364,7 @@ window.__ModuleLoader__.load({
                         className: 'wr-meta wr-chat-label',
                         title: turn.model ? `${turn.provider} · ${turn.model}` : undefined,
                       }, turn.task && !turn.model ? '查找结果' : 'AI'),
-                      h(ReportedMarkdown, { root, source: turn.reply }),
+                      turn.reply ? h(ChatMarkdown, { root, source: turn.reply }) : '正在回复…',
                       turn.webSources ? h('details', { className: 'wr-muted' },
                         h('summary', null, sources.length ? `联网来源 · ${sources.length}` : '联网搜索暂无可引用链接'),
                         sources.length ? h('ul', null, sources.map(({ url, title }) => h('li', { key: url },
