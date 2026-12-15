@@ -120,7 +120,7 @@ export async function evidenceDocument(folder, name) {
 
 export async function historyDocument(folder, name) {
   const [record, backups] = await Promise.all([evidenceDocument(folder, name), backupVersions(folder)])
-  return { ...record, versions: backups.byName.get(name) ?? [] }
+  return { ...record, versions: backups.byName.get(name) ?? [], canDeleteBackups: true }
 }
 
 function backupOf(name, id) {

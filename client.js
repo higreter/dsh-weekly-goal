@@ -67,6 +67,8 @@ window.__ModuleLoader__.load({
   min-width: 0;
 }
 .wr-top { justify-content: space-between; gap: 18px; }
+.wr-top .wr-field { display: flex; align-items: center; }
+.wr-top .wr-select { width: min(250px, 53cqw); }
 .wr-nav {
   display: flex;
   align-items: center;
@@ -1825,12 +1827,13 @@ window.__ModuleLoader__.load({
       const version = versions.find((item) => item.id === revision)
       const snapshot = useResource(version ? query('/history/version', { root, name, id: version.id }) : '')
       const current = record.data?.current
+      const canDelete = record.data?.canDeleteBackups === true
       const content = version ? snapshot.data?.content : record.data?.content
       const hasPreview = !!(version ? snapshot.data : current)
 
       async function updateVersion(operation) {
         const deleting = operation === 'delete'
-        if (!version || !record.data || pending.current || (!deleting && !snapshot.data)) return
+        if (!version || !record.data || pending.current || (deleting ? !canDelete : !snapshot.data)) return
         pending.current = true
         setStatus(null)
         setSaving(operation)
@@ -1845,7 +1848,10 @@ window.__ModuleLoader__.load({
           if (deleting) onDelete(current || versions.length > 1)
           else onRestore(name)
         } catch (error) {
-          setStatus({ text: error.message, error: true })
+          setStatus({
+            text: deleting && error.status === 405 ? '周报后台需要重新加载，才能删除备份。' : error.message,
+            error: true,
+          })
           if (error.status === 409 || error.status === 404) record.reload()
           if (error.status === 404) {
             setRevision('')
@@ -1882,7 +1888,8 @@ window.__ModuleLoader__.load({
               title: current ? '先备份当前版本，再恢复所选版本' : '用选中的备份恢复正文',
             }, saving === 'restore' ? '正在恢复…' : '恢复此版本') : null,
             version && !confirmDelete ? h(Button, {
-              variant: 'quiet', className: 'wr-danger-text', disabled: !!saving || !!record.error,
+              variant: 'quiet', className: 'wr-danger-text', disabled: !!saving || !!record.error || !canDelete,
+              title: canDelete ? undefined : '重新加载周报插件后可删除备份',
               onClick: () => { setStatus(null); setConfirmDelete(true) },
             }, '删除此备份') : null),
           confirmDelete && version ? h('div', {
@@ -1894,13 +1901,14 @@ window.__ModuleLoader__.load({
             h(Button, { variant: 'danger', onClick: () => updateVersion('delete'), disabled: !!saving },
               saving === 'delete' ? '正在删除…' : '确认删除备份'))) : null,
           status ? h(Notice, { error: status.error }, status.text) : null,
+          version && !canDelete && !record.error ? h(Notice, null, '重新加载周报插件后可删除备份。') : null,
           record.error || snapshot.error ? h(Notice, { error: true }, record.error || snapshot.error) : null,
           hasPreview ? h(ReportedMarkdown, { source: content, root })
             : h('p', { className: 'wr-muted' },
               !record.data || version ? '正在读取正文…' : versions.length ? '从上方选择一个备份以查看正文。' : '当前没有可预览的正文。')))
     }
 
-    function HistoryView({ root, initial, close, backLabel, restored }) {
+    function HistoryView({ root, initial, close, restored }) {
       const [search, setSearch] = useState('')
       const [phrase, setPhrase] = useState('')
       const [month, setMonth] = useState('')
@@ -1932,7 +1940,7 @@ window.__ModuleLoader__.load({
       }
 
       return h('section', { className: 'wr-stack', 'aria-label': '历史记录' },
-        h('div', { className: 'wr-period' }, h('h2', null, '历史记录'), h(Button, { onClick: close }, backLabel)),
+        h('div', { className: 'wr-period' }, h('h2', null, '历史记录'), h(Button, { onClick: close }, '返回工作日志')),
         h('div', { className: 'wr-card wr-card-body wr-history-filters' },
           h(Field, { label: '搜索记录或备份' }, h('input', {
             className: 'wr-field-input', type: 'search', maxLength: 160, placeholder: '搜索文件名、正文或过去的版本',
@@ -2189,20 +2197,6 @@ window.__ModuleLoader__.load({
         })
       }
 
-      function changeWorkspace(selected) {
-        if (selected === root) return
-        move(() => {
-          remember(ROOT_KEY, selected)
-          setRoot(selected)
-          setTaskFilters(emptyTaskFilters)
-          setUpload(null)
-          setImageIntent([])
-          const previous = pref(`${NS}:selected-chat:${selected}`)
-          selectThread(view === 'chat' ? previous || crypto.randomUUID() : '', selected)
-          setHistory(null)
-        })
-      }
-
       function refreshAfterRestore(name) {
         week.reload()
         monthly.reload()
@@ -2270,27 +2264,16 @@ window.__ModuleLoader__.load({
       const localJob = !history && job?.tag === tag
       const active = { root, options, settings, job, tag, run }
       const uploading = !!upload?.busy
-      const nav = [['daily', '每日日志'], ['chat', 'AI 对话'], ['weekly', '周报'], ['monthly', '月报与目标'], ['manage', '管理']]
+      const nav = [['daily', '每日日志'], ['chat', 'AI 对话'], ['weekly', '周报'], ['monthly', '月报与目标']]
 
       let content
-      if (view === 'manage' && !history) {
-        content = h('section', { className: 'wr-card wr-card-body wr-stack', 'aria-label': '管理' },
-          workspaces.length ? h(Field, { label: '工作区' }, h('select', {
-            className: 'wr-select', value: root, title: root, disabled: moving || uploading,
-            onChange: (event) => changeWorkspace(event.target.value),
-          }, workspaces.map((item) => h('option', { key: item.path, value: item.path }, workspaceTitle(item)))))
-            : h('p', { className: 'wr-note' }, boot.error || (boot.data ? '请在 DSH 打开一个工作区。' : '正在读取工作区…')),
-          h('div', { className: 'wr-row' }, h(Button, {
-            disabled: !root || moving || uploading, onClick: () => openHistory(),
-          }, '历史记录')))
-      } else if (!root) {
+      if (!root) {
         content = h('div', { className: 'wr-card' }, h('p', { className: 'wr-note' },
           boot.error ? boot.error : boot.data ? '请在 DSH 打开一个工作区，再来记录日志。' : '正在读取工作区…'))
       } else if (history) {
         content = h(HistoryView, {
           key: JSON.stringify([root, history.name]), root, initial: history.name ? history : null,
-          close: () => setHistory(null), backLabel: view === 'manage' ? '返回管理' : '返回工作日志',
-          restored: refreshAfterRestore,
+          close: () => setHistory(null), restored: refreshAfterRestore,
         })
       } else if (view === 'monthly') {
         content = h(MonthlyView, {
@@ -2351,9 +2334,30 @@ window.__ModuleLoader__.load({
         h('div', { className: 'wr-page' },
           h('style', null, CSS),
           h('div', { className: 'wr-shell' },
-            h('header', { className: 'wr-top' }, h('h1', null, '工作日志')),
+            h('header', { className: 'wr-top' }, h('h1', null, '工作日志'),
+              workspaces.length ? h('div', { className: 'wr-row wr-top-tools' },
+                h(Field, { label: '工作区' }, h('select', {
+                  className: 'wr-select', value: root, title: root, disabled: moving || uploading,
+                  onChange: (event) => {
+                    const selected = event.target.value
+                    move(() => {
+                      remember(ROOT_KEY, selected)
+                      setRoot(selected)
+                      setTaskFilters(emptyTaskFilters)
+                      setUpload(null)
+                      setImageIntent([])
+                      const previous = pref(`${NS}:selected-chat:${selected}`)
+                      selectThread(view === 'chat' ? previous || crypto.randomUUID() : '', selected)
+                      setHistory((open) => open ? {} : null)
+                    })
+                  },
+                }, workspaces.map((item) => h('option', { key: item.path, value: item.path }, workspaceTitle(item))))),
+                h(Button, {
+                  disabled: !root || moving || uploading, 'aria-pressed': !!history,
+                  onClick: () => history ? setHistory(null) : openHistory(),
+                }, '历史记录')) : null),
             h('nav', { className: 'wr-nav', 'aria-label': '工作日志导航' }, nav.map(([id, title]) => h('button', {
-              type: 'button', key: id, disabled: moving || uploading, 'aria-current': (history ? 'manage' : view) === id ? 'page' : undefined,
+              type: 'button', key: id, disabled: moving || uploading, 'aria-current': !history && view === id ? 'page' : undefined,
               onClick: () => chooseView(id),
             }, title))),
             job?.busy && !localJob ? h(Notice, null, job.label) : null,
