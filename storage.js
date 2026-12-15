@@ -265,6 +265,13 @@ function imageFormat(bytes) {
   return ''
 }
 
+export function chatImageType(bytes) {
+  if (bytes.length > IMAGE_LIMIT) throw new Error('单张图片上限 8 MB')
+  const extension = imageFormat(bytes)
+  if (!extension) throw new Error('请选择 PNG、JPG、WebP 或 GIF 图片')
+  return TYPES[extension]
+}
+
 export async function saveAttachment(folder, payload) {
   dayFileName(payload.date)
   if (typeof payload.data !== 'string' || payload.data === '') throw new Error('附件为空')

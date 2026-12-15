@@ -234,7 +234,7 @@ test('Chat and reflection stream real deltas, save only complete replies and ded
   }
 })
 
-test('Native chat updates the same bounded window before refresh and restores interrupted drafts', async () => {
+test('Native chat updates separate sender and assistant bubbles before refresh and restores interrupted drafts', async () => {
   const panels = {}
   const turns = []
   const scope = {}
@@ -265,19 +265,14 @@ test('Native chat updates the same bounded window before refresh and restores in
     })
     assert.equal(patch.prompt, '')
     assert.equal(patch.sending, true)
-    assert(patch.chatWindow.includes(text))
+    assert(patch.chatMine.includes(text))
+    assert(!patch.chatWindow.includes(text))
   }
   await panel.actions.module(scope, { value: { name: 'chat' } })
   const stop = panel.data(scope, (next) => { data = next })
-  const fields = []
-  JSON.stringify(await render(), (key, node) => {
-    if (node?.bind === 'data.chatWindow') fields.push(node)
-    return node
-  })
-  assert.equal(fields.length, 1)
-  assert.equal(fields[0].readOnly, true)
-  assert.equal(fields[0].multiline, true)
-  assert.equal(fields[0].maxLines, 8)
+  const initial = JSON.stringify(await render())
+  assert(initial.includes('data.chatMine'))
+  assert(initial.includes('data.chatWindow'))
   await submit('今天读了红楼梦')
   assert.match(data.chatWindow, /你读了《红$/)
   assert.equal(turns.length, 0)
@@ -303,6 +298,72 @@ test('Native chat updates the same bounded window before refresh and restores in
   await refreshed
   assert.equal(data, other)
   stop()
+})
+
+test('Mobile photo drafts stay in their composer until a successful send and never write either journal', async () => {
+  const panels = {}
+  const sent = [], writes = []
+  const api = async (path, args, delta, photos) => {
+    if (path === '/bootstrap') return { workspaces: [{ path: 'project' }] }
+    if (path === '/chat/threads') return { conversations: [{ id: 'topic' }] }
+    if (path === '/chat/thread') return { turns: [] }
+    if (path === '/entry' || path === '/entry/ai') return { content: '原文' }
+    if (path === '/chat/send') {
+      sent.push({ args, photos })
+      if (sent.length === 1) throw new Error('连接失败')
+      return { turn: { ...args, reply: '读图完成' } }
+    }
+    writes.push(path)
+  }
+  mountGoPanel({ dshGo: {
+    panel: (id, panel) => { panels[id] = panel },
+    readPickedFile: (handle) => Buffer.from(handle === 'bad' ? '00' : '89504e470d0a1a0a', 'hex'),
+  } }, api, () => date)
+  const panel = panels['weekly-work']
+  const run = (action, value = {}) => panel.actions[action]({}, { value })
+  const render = async () => JSON.stringify(await panel.view({}, { components: ['form', 'textField'], features: ['files'] }))
+  await run('module', { name: 'daily' })
+  const actual = await render()
+  assert(actual.includes('data.body') && !actual.includes('data.organizedBody') && !actual.includes('pick-image'))
+  await run('daily-mode', { value: 'organized' })
+  const staged = await render()
+  assert(staged.includes('data.organizedBody') && !staged.includes('data.body'))
+  await run('daily-chat')
+  const args = { id: 'topic', date }
+  const pick = () => run('pick-image', args)
+  const finish = (handle = 'ok') => run('picked-image', { status: 'selected', files: [{ handle, name: '凭证.png' }] })
+  assert((await render()).includes('pick-image'))
+  assert.equal((await pick()).type, 'pickImage')
+  await run('chat-mode', { value: 'reflection' })
+  await render()
+  assert((await finish()).toast)
+  await run('chat-mode', { value: 'chat' })
+  assert(!(await render()).includes('凭证.png'))
+  await pick()
+  assert((await finish('bad')).toast)
+  await pick()
+  await finish()
+  const pending = await render()
+  assert(pending.includes('凭证.png') && !pending.includes('89504e47'))
+  await run('drop-photo', { ...args, token: JSON.parse(pending.match(/"token":("[^"]+")/)[1]) })
+  assert(!(await render()).includes('凭证.png'))
+  await pick()
+  await finish()
+  await run('date', { value: '2025-01-02' })
+  assert(!(await render()).includes('凭证.png'))
+  await run('date', { value: date })
+  assert((await render()).includes('凭证.png'))
+  for (let i = 0; i < 2; i++) {
+    await run('chat-send', { ...args, values: { 'data.prompt': '' } })
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal((await render()).includes('凭证.png'), i === 0)
+    assert.equal(sent[i].photos.length, 1)
+    assert.match(sent[i].args.prompt, /图片/)
+    assert.deepEqual(sent[i].args.images, [])
+    assert(!JSON.stringify(sent[i].args).includes('bytes'))
+  }
+  assert.equal(sent[0].args.id, sent[1].args.id)
+  assert.deepEqual(writes, [])
 })
 
 test('A native chat draft is editable by date and only the approved revision is added', async () => {
