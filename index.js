@@ -1694,14 +1694,45 @@ async function streamReply(res, handler, input) {
   }
 }
 
+// New WebServer versions supply the admitted peer as the third handler
+// argument. Older versions ignore route.auth, so ask Connection explicitly.
+async function requestRejection(ctx, req, peer) {
+  try {
+    if (peer !== undefined) return peer?.signal?.aborted === false ? undefined : 403
+    const connection = ctx.get('connection')
+    if (typeof connection?.requestRejection === 'function') {
+      const status = await connection.requestRejection(req)
+      return status === undefined || status === 401 || status === 503 ? status : 403
+    }
+    if (typeof connection?.admit === 'function') {
+      const admission = await connection.admit(req)
+      if ('rejection' in admission) {
+        const status = admission.rejection
+        return status === 401 || status === 503 ? status : 403
+      }
+      if (admission.peer?.signal?.aborted === false) return undefined
+    }
+  } catch {
+    // Never expose service errors or fall back to trusting a local origin.
+  }
+  return 403
+}
+
 function registerRoutes(ctx, routes) {
   for (const [suffix, { method, handler, limit }] of routes) {
     const path = PREFIX + suffix
     ctx.effect(() => ctx.webServer.register({
       kind: 'exact',
       path,
-      handler: async (req, res) => {
+      auth: 'required',
+      handler: async (req, res, peer) => {
         if (!loopbackOrigin(req)) return json(res, 403, { ok: false, error: 'forbidden' })
+        const status = await requestRejection(ctx, req, peer)
+        if (status !== undefined) {
+          const error = status === 401 ? '请重新登录 DSH 后再试'
+            : status === 503 ? 'DSH 身份验证服务暂不可用' : 'DSH 未授权访问工作日志'
+          return json(res, status, { ok: false, error })
+        }
         if (req.method !== method && suffix !== '/bootstrap') {
           return json(res, 405, { ok: false, error: 'method not allowed' })
         }

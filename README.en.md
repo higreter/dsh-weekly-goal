@@ -4,6 +4,8 @@
 
 A DeepSeek Harness plugin for keeping daily notes, finding past tasks, and turning your records into weekly and monthly reports. Set monthly goals and review your progress against the work you recorded.
 
+**QQ group** 1135934548
+
 ## Open the plugin
 
 - **DSH Go** — Open Settings → Plugins → Plugin Market and search for `dsh-weekly-goal`. After installation, restart the engine if prompted. Tap **+ → 周报** beside the chat box.

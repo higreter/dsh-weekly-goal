@@ -18,6 +18,7 @@ async function setup(t) {
   const requests = []
   const searches = []
   const services = {
+    connection: { requestRejection: () => undefined },
     workingDirectory: { defaultDirectory: root },
     agentDefaultModel: { currentSelection: () => ({ provider: 'test', model: 'test' }) },
     llm: {
@@ -39,7 +40,11 @@ async function setup(t) {
     inject(keys, mount) {
       if (keys.includes('webServer')) mount({
         effect: (register) => register(),
-        webServer: { register: ({ path, handler }) => routes.set(path.replace(/^\/plugins\/[^/]+/, ''), handler) },
+        get: (key) => services[key],
+        webServer: { register: ({ path, handler, auth }) => {
+          assert.equal(auth, 'required')
+          routes.set(path.replace(/^\/plugins\/[^/]+/, ''), handler)
+        } },
       })
     },
   })
@@ -55,8 +60,82 @@ async function setup(t) {
     assert.equal(status, expected, path + ' ' + (body.error ?? ''))
     return body
   }
-  return { call, folder: join(root, '周报'), requests, searches, routes, root, llm: services.llm }
+  return { call, folder: join(root, '周报'), requests, searches, routes, root, llm: services.llm, services }
 }
+
+test('Every HTTP route requires DSH admission before reading input or returning workspace data', async (t) => {
+  const { services, routes, requests, searches, folder } = await setup(t)
+  const { signal } = new AbortController()
+  let checks = 0
+  async function denied(path, expected, { peer, origin } = {}) {
+    const req = {
+      headers: { origin, accept: 'application/x-ndjson' },
+      get method() { assert.fail('method accessed before admission') },
+      get url() { assert.fail('URL accessed before admission') },
+      on() { assert.fail('body read before admission') },
+    }
+    let status, body
+    await routes.get(path)(req, {
+      writeHead(code, headers) {
+        status = code
+        assert.equal(headers['Cache-Control'], 'no-store')
+      },
+      write() { assert.fail('stream started before admission') },
+      end(raw) { body = JSON.parse(raw) },
+    }, peer)
+    assert.equal(status, expected, path)
+    assert.deepEqual(Object.keys(body).sort(), ['error', 'ok'])
+    assert.equal(body.ok, false)
+    assert.doesNotMatch(body.error, /private details/)
+  }
+  assert(routes.has('/attachment') && routes.has('/chat/send') && routes.has('/save'))
+  services.connection = {
+    requestRejection(req) { assert.equal(req.headers.origin, undefined); checks++; return 401 },
+    admit() { assert.fail('must not fall back after rejection') },
+  }
+  for (const path of routes.keys()) await denied(path, 401)
+  assert.equal(checks, routes.size)
+  for (const connection of [undefined, {}, { requestRejection: () => null },
+    { requestRejection: () => { throw new Error('private details') } },
+    { admit: async () => { throw new Error('private details') } },
+    { admit: () => ({}) }, { admit: () => ({ peer: null }) },
+    { admit: () => ({ peer: { signal }, rejection: 403 }) },
+  ]) {
+    services.connection = connection
+    await denied('/bootstrap', 403, { origin: 'http://127.0.0.1:9999' })
+  }
+  services.connection = { admit: () => ({ rejection: 503 }) }
+  await denied('/review/send', 503)
+  services.connection = { admit: async () => ({ rejection: 401 }) }
+  await denied('/attachment', 401)
+  services.connection = { requestRejection: () => undefined }
+  await denied('/save', 403, { origin: 'https://example.org', peer: { signal } })
+  await denied('/save', 403, { peer: { signal: AbortSignal.abort() } })
+  await denied('/save', 403, { peer: {} })
+  assert.equal(requests.length + searches.length, 0)
+  await assert.rejects(readFile(join(folder, date + '.md')), { code: 'ENOENT' })
+})
+
+test('DSH admission works for both legacy Connection and WebServer-provided peers', async (t) => {
+  const { call, services, routes, root } = await setup(t)
+  const peer = { signal: new AbortController().signal }
+  services.connection = { admit: async (req) => {
+    assert.equal(req.method, 'GET')
+    return { peer }
+  } }
+  assert((await call('/bootstrap', {}, 'GET')).workspaces.some((item) => item.path === root))
+  let checked = false
+  services.connection = { requestRejection() { checked = true; return 403 } }
+  let status
+  await routes.get('/bootstrap')({ headers: {}, method: 'GET', url: '/bootstrap' }, {
+    writeHead(code) { status = code },
+    end(raw) { assert(JSON.parse(raw).workspaces.some((item) => item.path === root)) },
+  }, peer)
+  assert.equal(status, 200)
+  assert.equal(checked, false)
+  await call('/bootstrap', {}, 'GET', 403)
+  assert.equal(checked, true)
+})
 
 test('A correction survives staging and exact retries are idempotent', async (t) => {
   const { call } = await setup(t)
