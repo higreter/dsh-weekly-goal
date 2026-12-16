@@ -7,6 +7,10 @@ import {
 } from './go-view.js'
 
 const WORK_PANEL = 'weekly-work'
+const CHAT_PANEL = 'weekly-chat'
+// Leave space for the action envelope within Go's 4 KiB UTF-8 event limit.
+const LONG_TEXT = 900
+const nearLimit = (value) => Array.from(value).length >= LONG_TEXT - 100
 const MODULES = {
   daily: { title: '每日日志', subtitle: '实际记录与待并入的整理稿', icon: 'note' },
   chat: { title: 'AI 对话', subtitle: '文字和图片、查任务、复盘', icon: 'chat' },
@@ -19,7 +23,7 @@ const PAGE_TITLES = {
   tasks: '查任务', reflection: '复盘', history: '历史记录', 'history-document': '历史版本',
   workspaces: '工作区', document: '记录预览', sources: '资料来源', templates: '周报模板',
   template: '模板详情', writing: '模型设置', goal: '月度目标', models: '选择模型', threads: '历史对话',
-  'chat-settings': '对话设置', 'chat-message': '完整消息', rename: '重命名对话', confirm: '确认操作',
+  'chat-journal': '当天记录', 'chat-settings': '对话设置', 'chat-message': '完整消息', rename: '重命名对话', confirm: '确认操作',
 }
 const SUBPAGES = Object.keys(PAGE_TITLES).filter((name) => name !== 'tasks' && name !== 'reflection')
 const REFLECTION_SCOPES = [['', '仅当前对话'], ...Object.entries(TASK_SCOPES).filter(([scope]) => scope !== 'all')]
@@ -54,6 +58,7 @@ export function mountGoPanel(ctx, api, today) {
   let mounted = true
   ctx.effect?.(() => () => {
     mounted = false
+    for (const state of states.values()) state.assistant?.sending?.controller.abort()
     states.clear()
   })
   const stateFor = (scope = {}) => {
@@ -65,9 +70,42 @@ export function mountGoPanel(ctx, api, today) {
     }
     return state
   }
+  // Separate native feeds keep navigation and late model events out of the journal.
+  function chatState(scope) {
+    const work = stateFor(scope)
+    if (!work.assistant) {
+      work.assistant = {
+        ...newState(work.scope, work.date), panel: CHAT_PANEL, page: { name: 'chat' },
+        editors: work.editors, organizedDrafts: work.organizedDrafts,
+      }
+    }
+    return work.assistant
+  }
+
+  function enterChat(work, date) {
+    const s = chatState(work.scope)
+    if (work.root && s.root !== work.root) {
+      s.sending?.controller.abort()
+      switchDate(s, work.date)
+      s.root = work.root
+      s.workspaces = work.workspaces
+      s.webSearchAvailable = work.webSearchAvailable
+      s.threads = {}
+      s.chat = null
+      s.matches = null
+      s.model = work.model
+    }
+    if (date) switchDate(s, date)
+    s.directory = null
+    s.page = { name: 'chat' }
+    s.back = []
+    s.notice = ''
+    return { refresh: CHAT_PANEL, open: 'panel:' + CHAT_PANEL }
+  }
+
   const call = (s, path, values = {}) => api(path, { root: s.root, ...values })
-  const refresh = (s) => { if (mounted) go.refresh?.(WORK_PANEL, s.scope) }
-  const redraw = () => ({ refresh: WORK_PANEL })
+  const refresh = (s) => { if (mounted) go.refresh?.(s.panel ?? WORK_PANEL, s.scope) }
+  const redraw = () => ({ refresh: true })
 
   function patchData(s, patch) {
     s.data = { ...s.data, ...patch }
@@ -126,7 +164,7 @@ export function mountGoPanel(ctx, api, today) {
     if (!entry || (checkDisk && !entry.dirty)) {
       const saved = await call(s, organized ? '/entry/ai' : '/entry', { date: s.date })
       if (!entry || entry.version !== saved.version) {
-        entry = { key, token: randomUUID(), pages: pagesOf(saved.content, EDIT_SIZE), page: 1, version: saved.version }
+        entry = { key, token: randomUUID(), pages: pagesOf(saved.content, LONG_TEXT), page: 1, version: saved.version }
         s.editors.set(key, entry)
       }
     }
@@ -212,14 +250,56 @@ export function mountGoPanel(ctx, api, today) {
     })) }
   }
 
+  function canPickImages(caps) {
+    return caps.features?.includes('files') && typeof go.readPickedFile === 'function'
+  }
+
+  function journalTarget(s, target) {
+    if (s.page.name !== 'daily' || s.page.organized) return
+    const entry = s.editors.get(dayKey(s))
+    if (entry && !entry.conflict && entry.token === target?.token && entry.page === target.page) return entry
+  }
+
+  async function insertJournalImage(s, event) {
+    const target = s.journalPicker
+    s.journalPicker = null
+    if (event.value?.status === 'error') return { toast: '选图失败，请重试' }
+    if (event.value?.status !== 'selected' || !target) return
+    const entry = journalTarget(s, target)
+    if (!entry) return { toast: '日志已切换，请重新选择图片' }
+    const file = event.value.files?.[0]
+    if (!file) return { toast: '没有选中图片' }
+    const bytes = Buffer.from(go.readPickedFile(file.handle))
+    chatImageType(bytes)
+    const { attachment } = await call(s, '/attachment/save', {
+      date: s.date, name: file.name || '图片', data: bytes.toString('base64'),
+    })
+    if (journalTarget(s, target) !== entry) return { toast: '日志已变化，未插入图片' }
+    const index = target.page - 1
+    const body = entry.pages[index]
+    const link = '![' + attachment.name + '](' + attachment.ref + ')\n'
+    const combined = body + (body && !body.endsWith('\n') ? '\n' : '') + link
+    // Keep the Markdown link intact even if this page has only a few characters left.
+    if (Array.from(combined).length <= LONG_TEXT) entry.pages[index] = combined
+    else {
+      entry.pages.splice(index + 1, 0, combined.slice(body.length))
+      entry.page++
+    }
+    entry.token = randomUUID()
+    await saveDay(s, entry)
+    return { ...redraw(), toast: entry.dirty ? '图片未保存，请检查日志' : '图片已插入实际记录' }
+  }
+
   function journalEditor(data, entry, organized = false) {
     const name = organized ? '整理稿 · 确认并入后用于报告' : '今天做了什么？'
     const args = { token: entry.token, page: entry.page, organized }
     return stack(
       form('保存', 'save-day', [field(data, organized ? 'organizedBody' : 'body', 'textField',
         name, entry.pages[entry.page - 1], {
-          multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('save-day', args),
+          multiline: true, maxLines: 8, maxLength: LONG_TEXT, onChange: action('save-day', args),
         })], args),
+      entry.page === entry.pages.length && nearLimit(entry.pages.at(-1)) &&
+        buttons(button('继续写同一天的日志', 'editor-add', { organized })),
       pager(entry.page, entry.pages.length, 'editor-page', { organized }),
       entry.conflict && buttons(button('载入磁盘版本', 'reload-day', { organized }),
         button('用草稿覆盖', 'overwrite-day', { organized })))
@@ -257,13 +337,13 @@ export function mountGoPanel(ctx, api, today) {
       dateInput(s, data), tabs,
       journalEditor(data, entry, editingDraft),
       text({ $: 'data.status' }, 'muted'),
+      !editingDraft && !entry.conflict && (canPickImages(caps)
+        ? buttons({ ...button('插入图片到原文', 'journal-pick', { token: entry.token, page: entry.page }), icon: 'image' })
+        : text('当前连接不支持选图，请检查 DSH Go 和原生桥版本。', 'muted')),
       editingDraft && !entry.conflict && buttons(
         button('用 AI 再整理', 'organized-review'), button('并入实际记录', 'organized-merge', undefined, true)),
       { type: 'accordion', items: [{ label: '更多操作', children: [
-        buttons(openButton(editingDraft ? '预览整理记录' : '预览实际记录', 'document', { ref: name }),
-          button('追加一页', 'editor-add', { organized: editingDraft })),
-        !editingDraft && (caps.features?.includes('files') || attached.some((item) => item.image)) && list([caps.features?.includes('files') && row('发图片给 AI', '在对话里选图，不会改动日志', 'daily-chat'),
-          attached.some((item) => item.image) && row('用 AI 读日志里的图片', '', 'read-images')].filter(Boolean)),
+        buttons(openButton(editingDraft ? '预览整理记录' : '预览实际记录', 'document', { ref: name })),
         attached.length > 0 && list(attached.slice(0, 8).map(({ name: title, ref, image }) =>
           row(title, image ? '图片' : '来源', 'open', { name: 'document', ref }))),
         attached.length > 8 && buttons(openButton('查看所有原文和附件', 'sources', { ref: name })),
@@ -291,7 +371,7 @@ export function mountGoPanel(ctx, api, today) {
       attachment.bytes.length <= 17000
         ? { type: 'image', src: `data:${attachment.mime};base64,${attachment.bytes.toString('base64')}`, alt: info.name }
         : text('原图已保存。网页界面提供完整预览，原生面板可在对话里用 AI 读图。', 'muted'),
-      s.back.at(-1)?.name !== 'chat-message' && !s.back.at(-1)?.organized && buttons(button('用 AI 读这张图', 'read-images', { ref: s.page.ref, date: info.start })))
+      s.panel === CHAT_PANEL && s.back.at(-1)?.name !== 'chat-message' && !s.back.at(-1)?.organized && buttons(button('用 AI 读这张图', 'read-images', { ref: s.page.ref, date: info.start })))
   }
 
   function tasks(s, data) {
@@ -463,7 +543,7 @@ export function mountGoPanel(ctx, api, today) {
         multiline: true, maxLines: 8, maxLength: EDIT_SIZE, onChange: action('template-change', { token: draft.token, page: draft.page }),
       }),
     ], { token: draft.token, page: draft.page }), pager(draft.page, draft.pages.length, 'editor-page'),
-    buttons(button('追加一页', 'editor-add')))
+    buttons(button('继续写模板', 'editor-add')))
   }
 
   async function goal(s, data) {
@@ -544,12 +624,23 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   const chatMode = (s) => s.page.name === 'reflection' || s.page.mode === 'reflection' ? 'reflection' : 'chat'
+  // Directory reads touch every conversation. Reuse metadata when navigating
+  // within a thread, but always load the requested message window from disk.
+  async function conversationList(s, mode, reload = false) {
+    if (reload || !s.directory) {
+      const root = s.root
+      const response = await call(s, '/chat/threads', { preview: '1' })
+      if (s.root !== root) throw new Error('工作区已切换')
+      s.directory = response.conversations
+    }
+    return s.directory.filter((item) => Boolean(item.reviewThread) === (mode === 'reflection'))
+  }
+
   async function thread(s, mode, before) {
-    const response = await call(s, '/chat/threads')
-    const conversations = response.conversations.filter((item) => Boolean(item.reviewThread) === (mode === 'reflection'))
+    const conversations = await conversationList(s, mode)
     const id = s.threads[mode] ??= conversations[0]?.id ?? randomUUID()
-    const result = await call(s, '/chat/thread', before ? { id, before } : { id })
-    return { ...result, id, conversations, title: conversations.find((item) => item.id === id)?.title, mode }
+    const result = await call(s, '/chat/thread', { id, ...(before ? { before } : {}), limit: 5 })
+    return { ...result, id, title: conversations.find((item) => item.id === id)?.title, mode }
   }
 
   function draftOf(s, id) {
@@ -562,60 +653,60 @@ export function mountGoPanel(ctx, api, today) {
     return draft
   }
 
-  // Update the two bubbles independently, including before the first refresh.
-  const WINDOW_SIZE = 2000
+  const WINDOW_SIZE = 1800
   function bubbles(turn, live = false) {
     const count = turn.imageCount ? ' · ' + turn.imageCount + ' 张图' : ''
-    const chatMine = '我 · ' + turn.date + count + '\n' + short(turn.prompt, 220)
+    const chatMine = '我 · ' + turn.date + count + '\n' + short(turn.prompt, 300)
     const who = turn.task && !turn.model ? '查找结果' : turn.webSources?.length ? 'AI · 联网' : 'AI'
     const reply = readableMarkdown(turn.reply.trimStart())
     if (!live) return { chatMine, chatWindow: short(who + '\n' + reply, WINDOW_SIZE) }
-    const tail = Array.from(reply).slice(-100).join('').split('\n').slice(-4).join('\n')
-    return { chatMine, chatWindow: 'AI · 正在回复…\n' + (tail.length < reply.length ? '…' : '') + tail }
+    const seconds = Math.floor((Date.now() - turn.started) / 1000)
+    const tail = Array.from(reply).slice(-450).join('')
+    return { chatMine, chatWindow: tail ? (tail.length < reply.length ? '…' : '') + tail
+      : '等待回复中 · ' + seconds + ' 秒' + (seconds >= 10 ? '\n可以离开页面，稍后回来查看。' : '') }
   }
 
   function bubble(content, mine) {
     return { ...stack(text(content)), style: { card: mine ? 'tinted' : 'plain', padding: 'S', gap: 'S' } }
   }
 
+  // Saved messages must survive a missing or stale Go data subscription.
+  // Only the response currently being generated needs a live binding.
+  function savedPair(turn, latest) {
+    const { chatMine, chatWindow } = bubbles(turn)
+    const mine = latest ? chatMine : short(chatMine.replace(/\s+/g, ' '), 105)
+    const reply = latest ? chatWindow : short(chatWindow.replace(/\s+/g, ' '), 220)
+    const detail = turn.imageCount ? '查看图片与消息' : turn.webSources?.length ? '查看消息与来源'
+      : mine.endsWith('…') || reply.endsWith('…') ? '展开完整消息' : ''
+    return [
+      mine.split('\n').length > 6 || mine.length > 220
+        ? { type: 'textField', label: '我 · 上下滑动阅读', value: mine, readOnly: true,
+            multiline: true, maxLines: 4, maxLength: WINDOW_SIZE }
+        : bubble(mine, true),
+      reply.length > 260 || reply.split('\n').length > 7
+        ? { type: 'textField', label: 'AI · 上下滑动阅读', value: reply, readOnly: true,
+            multiline: true, maxLines: 7, maxLength: WINDOW_SIZE }
+        : bubble(reply, false),
+      detail && list([row(detail, '', 'open', { name: 'chat-message', id: turn.id })]),
+    ]
+  }
+
   function chatFeed(s, data, conversation) {
-    const turns = conversation.turns
-    const last = turns.at(-1)
-    const previous = turns.at(-2)
+    const { turns } = conversation
     const live = activeReply(s)
     data.sending = Boolean(live)
-    const reviewing = conversation.mode === 'reflection'
-    Object.assign(data, live ? bubbles(s.sending, true) : last ? bubbles(last) : {
-      chatMine: reviewing ? '复盘 · 独立对话' : '对话 · ' + s.date,
-      chatWindow: reviewing ? '聊聊预期和结果，找出原因和下一步。' : '聊完再整理。发送消息不会改动日志。',
-    })
-    const long = !live && last && (data.chatWindow.length > 280 || data.chatWindow.split('\n').length > 8)
-    const pair = !live && !long && previous && [last, previous].every((item) =>
-      item.prompt.length + item.reply.length < 130 && (item.prompt + item.reply).split('\n').length < 5)
-    const visible = turns.slice(s.page.before ? -8 : pair ? -2 : -1)
+    const visible = turns.slice(s.page.before ? -5 : live ? -1 : -3)
     const earlier = visible.length && (conversation.hasEarlier || turns.length > visible.length)
-    const older = earlier && list([row('更早的消息', '', 'chat-older', { before: visible[0].id })])
-    if (s.page.before) {
-      delete data.chatMine
-      delete data.chatWindow
-      // A separate batch of messages keeps browsing out of the composer.
-      return stack(older, list(visible.map((turn) => row(
-        '我 · ' + short(turn.prompt, 64), 'AI · ' + short(readableMarkdown(turn.reply), 100),
-        'open', { name: 'chat-message', id: turn.id }, turn.date))))
-    }
-    const links = visible.flatMap((turn) => {
-      const label = turn.imageCount ? '查看图片与消息' : turn.webSources?.length ? '查看联网来源'
-        : turn.prompt.length > 220 || turn.reply.length > 270 ? '查看完整消息' : ''
-      return label ? [row(label, short(turn.prompt, 25), 'open', { name: 'chat-message', id: turn.id })] : []
-    })
+    const latest = !live && !s.page.before ? turns.at(-1) : null
+    if (live) Object.assign(data, bubbles(s.sending, true))
     return stack(
-      older,
-      pair && [bubble(bubbles(previous).chatMine, true), bubble(bubbles(previous).chatWindow, false)],
-      bubble({ $: 'data.chatMine' }, true),
-      long ? field(data, 'chatWindow', 'textField', '上下滑动查看回复', data.chatWindow,
-        { readOnly: true, multiline: true, maxLines: 8, maxLength: WINDOW_SIZE })
-        : bubble({ $: 'data.chatWindow' }, false),
-      links.length && list(links))
+      earlier && list([{ ...row('查看更早的消息', '', 'chat-older', { before: visible[0].id }), icon: 'history' }]),
+      !visible.length && !live && text(conversation.mode === 'reflection'
+        ? '聊聊预期和结果，找出原因和下一步。' : '可以发文字或图片。聊完再整理，消息不会自动写入日志。', 'muted'),
+      visible.flatMap((turn) => savedPair(turn, turn === latest)),
+      live && bubble(short(data.chatMine.replace(/\n{2,}/g, '\n'), 180), true),
+      live && field(data, 'chatWindow', 'textField', 'AI 正在回复', data.chatWindow,
+        { readOnly: true, multiline: true, maxLines: 7, maxLength: WINDOW_SIZE }))
   }
 
   function activeReply(s, live = s.sending) {
@@ -657,7 +748,7 @@ export function mountGoPanel(ctx, api, today) {
       ], args),
       pager(editor.page, editor.pages.length, 'chat-summary-page', { token }),
       buttons(button('取消修改', 'chat-summary-revert', { token }),
-        editor.page === editor.pages.length && button('追加一页', 'chat-summary-append', args)),
+        editor.page === editor.pages.length && button('继续写整理稿', 'chat-summary-append', args)),
     ] : [
       showRecord(s, '', summary.content, [button('编辑整理稿', 'chat-summary-edit', { token })]),
       buttons(button('加入整理记录', 'chat-summary-add', { token }, true), button('关闭整理稿', 'chat-summary-cancel', { token })),
@@ -684,24 +775,6 @@ export function mountGoPanel(ctx, api, today) {
       row('回到最新消息', '', 'chat-latest'),
     ].filter(Boolean)))
 
-    const extras = []
-    if (!reviewing) {
-      const [actual, organized] = await Promise.all([
-        call(s, '/entry', { date: s.date }), call(s, '/entry/ai', { date: s.date }),
-      ])
-      const all = attachmentLinks(actual.content).filter((item) => item.image)
-      s.photoList = all
-      const offset = (s.imagePage ?? 0) * 8
-      const photos = all.slice(offset, offset + 8)
-      extras.push(
-        { label: '当天实际记录 · ' + s.date, children: [
-          dateInput(s, data, '日志日期'), ...journalPreview(actual.content, dayFileName(s.date), '当天还没有实际记录。'),
-          photos.length && choices('chat-images', photos.map((item) => [item.ref, short(item.name, 45)]),
-            draft.refs.filter((ref) => photos.some((item) => item.ref === ref)), true),
-          all.length > 8 && pager((s.imagePage ?? 0) + 1, Math.ceil(all.length / 8), 'image-page'),
-        ].filter(Boolean) },
-        { label: '当天整理记录', children: journalPreview(organized.content, dayFileName(s.date, true), '当天还没有整理记录。') })
-    }
     const online = s.webSearchAvailable && s.online.get(id) === true
     const summary = !reviewing && s.chatDrafts.get(chatDraftKey(s))
     const args = { id, date: s.date }
@@ -709,29 +782,53 @@ export function mountGoPanel(ctx, api, today) {
       ...draft.photos.map(({ name, token }) => row(name, '待发送', 'drop-photo', { ...args, token }, '移除')),
       ...draft.refs.map((ref, i) => row('日志图片 ' + (i + 1), '待发送', 'drop-photo', { ...args, ref }, '移除')),
     ]
-    const canPick = caps.features?.includes('files') && typeof go.readPickedFile === 'function'
-    return stack(
-      list([row(conversation.title || (reviewing ? '新复盘' : '新对话'), '', 'open', { name: 'chat-settings', mode }, '切换与设置')]),
+    const header = list([{ ...row(conversation.title || (reviewing ? '新复盘' : '新对话'),
+      '', 'open', { name: 'threads', mode }, '历史对话 ›'), icon: 'chat' }])
+    const tools = choices('chat-tools', [
+      ['new', reviewing ? '新复盘' : '新对话'],
+      ...(!reviewing ? [['journal', '当天记录']] : []), ['settings', '设置'],
+    ])
+    if (data.sending) return stack(header, feed,
+      buttons(button('停止回复', 'chat-stop', { request: s.sending.request }), button('刷新进度', 'refresh')))
+    return stack(header, tools,
+      s.sending && s.sending.root === s.root && list([row('AI 正在回复另一段对话', short(s.sending.prompt, 36),
+        'chat-resume', { request: s.sending.request }, '返回查看')]),
       feed,
-      !data.sending && pending.length && list(pending),
-      !data.sending && draft.parts.length > 0 && text('已暂存 ' + draft.parts.length + ' 段内容', 'muted'),
-      form('发送', 'chat-send', [
-        field(data, 'prompt', 'textField', reviewing ? '聊聊遇到的问题' : '发消息 · ' + s.date, data.sending ? '' : draft.text,
-          { readOnly: { $: 'data.sending' }, multiline: true, maxLines: 4, maxLength: EDIT_SIZE,
-            placeholder: pending.length ? '可以补充说明，也可以直接发送' : '输入消息…',
+      draft.error && notice(draft.error, 'warn'),
+      pending.length && list(pending),
+      draft.parts.length > 0 && stack(
+        text('待发送 · ' + draft.parts.length + ' 段，重启引擎后清空', 'muted'),
+        list(draft.parts.map((part, index) => row(short(part, 48), '', 'chat-part-remove', { ...args, index }, '移除')))),
+      form(draft.error ? '重新发送' : '发送', 'chat-send', [
+        field(data, 'prompt', 'textField', reviewing ? '复盘消息' : '发消息 · ' + s.date, draft.text,
+          { multiline: true, maxLines: 4, maxLength: LONG_TEXT,
+            placeholder: pending.length ? '可补充说明，或直接发送图片' : '输入消息…',
             onChange: action('chat-draft', args) }),
       ], args),
-      buttons(canPick && pending.length < 4 && button('＋ 图片', 'pick-image', args),
+      buttons(canPickImages(caps) && pending.length < 4 && { ...button('发图片给 AI', 'pick-image', args), icon: 'image' },
+        nearLimit(draft.text) && button('分段写长消息', 'chat-part', args),
         !reviewing && !summary && conversation.turns.length > 0 && button('整理这次对话', 'chat-summary')),
-      summary && summaryCard(s, data, summary),
-      { type: 'accordion', items: [
-        { label: online ? '更多 · 已联网' : '更多选项', children: [
-          field(data, 'webSearch', 'toggle', s.webSearchAvailable ? '联网搜索' : '联网搜索（当前主机未提供）', online,
-            { disabled: !s.webSearchAvailable, onChange: action('chat-web-search', { id }) }),
-          buttons(button('暂存这一段，继续写', 'chat-part')),
-        ] },
-        ...extras,
-      ] })
+      !canPickImages(caps) && text('当前连接不支持选图，请检查 DSH Go 和原生桥版本。', 'muted'),
+      s.webSearchAvailable && field(data, 'webSearch', 'toggle', '联网搜索', online, { onChange: action('chat-web-search', { id }) }),
+      summary && summaryCard(s, data, summary))
+  }
+
+  async function chatJournal(s, data) {
+    const draft = draftOf(s, s.threads.chat)
+    const [actual, organized] = await Promise.all([
+      call(s, '/entry', { date: s.date }), call(s, '/entry/ai', { date: s.date }),
+    ])
+    const all = attachmentLinks(actual.content).filter((item) => item.image)
+    s.photoList = all
+    const offset = (s.imagePage ?? 0) * 8
+    const photos = all.slice(offset, offset + 8)
+    return stack(dateInput(s, data, '记入日期'),
+      text('实际记录'), ...journalPreview(actual.content, dayFileName(s.date), '当天还没有实际记录。'),
+      photos.length && text('选择随下一条消息发送的原图', 'muted'),
+      photos.length && choices('chat-images', photos.map((item) => [item.ref, short(item.name, 45)]),
+        draft.refs.filter((ref) => photos.some((item) => item.ref === ref)), true),
+      all.length > 8 && pager((s.imagePage ?? 0) + 1, Math.ceil(all.length / 8), 'image-page'),
+      text('整理记录'), ...journalPreview(organized.content, dayFileName(s.date, true), '当天还没有整理记录。'))
   }
 
   function chatMessage(s) {
@@ -756,8 +853,6 @@ export function mountGoPanel(ctx, api, today) {
     const hasTurns = conversation.turns.length > 0
     return stack(
       list([
-        row(reviewing ? '新建复盘' : '新建对话', '', 'chat-new'),
-        row('历史对话', '', 'open', { name: 'threads', mode }),
         row('选择模型', s.model.model, 'open', { name: 'models' }),
         hasTurns && row('重命名对话', '', 'open', { name: 'rename', mode }),
         hasTurns && row('删除对话', '', 'open', {
@@ -771,10 +866,10 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   async function threads(s) {
-    const { conversations } = await thread(s, chatMode(s))
+    const conversations = await conversationList(s, chatMode(s), true)
     const page = s.page.page ?? 1
-    return stack(list(conversations.slice((page - 1) * 12, page * 12).map(({ id, title, lastDate }) =>
-      row(title, lastDate, 'chat-select', { id })), '还没有保存的对话'), pager(page, Math.ceil(conversations.length / 12), 'list-page'))
+    return stack(list(conversations.slice((page - 1) * 12, page * 12).map(({ id, title, lastDate, preview, count }) =>
+      row(title, preview || lastDate, 'chat-select', { id }, lastDate + (count ? ' · ' + count + ' 轮' : ''))), '还没有保存的对话'), pager(page, Math.ceil(conversations.length / 12), 'list-page'))
   }
 
   async function rename(s, data) {
@@ -809,7 +904,7 @@ export function mountGoPanel(ctx, api, today) {
   const views = {
     daily, tasks, weekly, monthly, chat: chatView, reflection: chatView, models, templates, template,
     writing: reportSettings, goal, manage, history, 'history-document': historyDocument, workspaces, document, threads, rename, sources, confirm,
-    'chat-settings': chatSettings, 'chat-message': chatMessage,
+    'chat-journal': chatJournal, 'chat-settings': chatSettings, 'chat-message': chatMessage,
   }
 
   function loadModels(s) {
@@ -856,10 +951,12 @@ export function mountGoPanel(ctx, api, today) {
     // identify the right file, even when the other editor is visible.
     if (organized && !entry.conflict && (s.page.comparison || s.organizedDrafts.has(entry.key))) return
     if (entry.token !== event.value?.token || entry.page !== event.value?.page) return
-    entry.pages[entry.page - 1] = formText(event, organized ? 'organizedBody' : 'body', EDIT_SIZE)
+    const showMore = nearLimit(entry.pages[entry.page - 1])
+    entry.pages[entry.page - 1] = formText(event, organized ? 'organizedBody' : 'body', LONG_TEXT)
     entry.dirty = true
     if (entry.conflict) return publish(s, '有保存冲突，当前草稿已保留')
-    return saveDay(s, entry)
+    const result = await saveDay(s, entry)
+    return !showMore && nearLimit(entry.pages[entry.page - 1]) ? redraw() : result
   }
 
   function switchDate(s, date) {
@@ -885,12 +982,13 @@ export function mountGoPanel(ctx, api, today) {
   }
 
   function composerDraft(s, args) {
-    if (!s.chat || s.page.before || s.chat.mode !== s.page.name || s.threads[s.chat.mode] !== s.chat.id ||
+    if (activeReply(s) || !s.chat || s.page.before || s.chat.mode !== s.page.name || s.threads[s.chat.mode] !== s.chat.id ||
         args?.id !== s.chat.id || args.date !== s.date) return
     return draftOf(s, s.chat.id)
   }
 
   function sendChat(s, id, currentText, online) {
+    if (s.sending) return { toast: '上一条消息仍在回复，可以先停止回复' }
     if (s.job) return { toast: '正在处理上一项操作' }
     const conversation = s.chat
     if (!conversation || id !== conversation.id || conversation.mode !== s.page.name ||
@@ -920,34 +1018,38 @@ export function mountGoPanel(ctx, api, today) {
     const path = reviewing ? '/review/send' : '/chat/send'
     const live = {
       root: s.root, id, date, mode: conversation.mode, prompt, reply: '',
-      imageCount,
+      imageCount, started: Date.now(), request: draft.request.id, controller: new AbortController(),
     }
+    draft.error = ''
+    const signal = AbortSignal.any([live.controller.signal, AbortSignal.timeout(180_000)])
     const request = { ...payload, id: draft.request.id }
     s.sending = live
-    s.job = 'AI 正在回复…'
     s.notice = ''
     const immediate = patchData(s, { sending: true, prompt: '', ...bubbles(live, true) })
     let timer
     let lastUpdate = 0
     const push = () => {
       timer = null
-      if (!mounted || !activeReply(s, live)) return
+      if (!mounted || signal.aborted || live !== s.sending || !activeReply(s, live)) return
       lastUpdate = Date.now()
       patchData(s, { chatWindow: bubbles(live, true).chatWindow })
     }
     const onDelta = (delta) => {
+      if (signal.aborted || live !== s.sending) return
       live.reply += delta
       if (timer || !activeReply(s, live)) return
       const wait = 250 - (Date.now() - lastUpdate)
       if (wait > 0) timer = setTimeout(push, wait)
       else push()
     }
+    const waiting = setInterval(() => { if (!live.reply) push() }, 2000)
     void (async () => {
       let failure = ''
       try {
-        const { turn } = await api(path, request, onDelta, photos)
+        const { turn } = await api(path, request, onDelta, photos, signal)
         draft.photos = []
         draft.refs = []
+        if (!conversation.title && s.root === live.root) s.directory = null
         draft.request = null
         draft.parts = []
         draft.text = ''
@@ -955,22 +1057,26 @@ export function mountGoPanel(ctx, api, today) {
           s.chat.turns = [...s.chat.turns.filter((item) => item.id !== turn.id), turn]
         }
       } catch (error) {
-        failure = errorText(error)
+        failure = signal.aborted
+          ? (live.controller.signal.aborted ? '已停止回复，消息保留在输入框。' : '等待超过 3 分钟，消息已保留。请检查连接或切换模型。')
+          : '发送失败，消息已保留。' + errorText(error)
+        draft.error = failure
       } finally {
+        clearInterval(waiting)
         clearTimeout(timer)
         s.sending = null
-        s.job = ''
         if (mounted && activeReply(s, live)) {
-          s.notice = failure
           patchData(s, {
             sending: false, prompt: draft.text, status: failure || '已收到 AI 回复',
-            ...(failure ? { chatWindow: short('发送失败 · ' + failure, WINDOW_SIZE) } : bubbles(s.chat.turns.at(-1))),
+            ...(failure ? { chatWindow: short(failure, WINDOW_SIZE) } : bubbles(s.chat.turns.at(-1))),
           })
+          refresh(s)
+        } else if (s.root === live.root && ['chat', 'reflection'].includes(s.page.name)) {
+          refresh(s)
         }
-        refresh(s)
       }
     })()
-    return immediate
+    return { ...immediate, ...redraw() }
   }
 
   async function mergeDay(s, confirmed = false) {
@@ -1007,16 +1113,24 @@ export function mountGoPanel(ctx, api, today) {
 
   function enterModule(s, { value }) {
     if (!Object.hasOwn(MODULES, value?.name)) return
+    if (value.name === 'chat') return enterChat(s)
     s.page = { name: value.name }
     s.back = []
     s.notice = ''
-    return { ...redraw(), open: `panel:${WORK_PANEL}` }
+    return { refresh: WORK_PANEL, open: `panel:${WORK_PANEL}` }
   }
 
   const PAGE_ARGUMENTS = ['ref', 'id', 'mode', 'target', 'value', 'index', 'title', 'version', 'expected',
     'revision', 'edit', 'stamp', 'fromTemplate', 'count']
   const actions = {
     module: enterModule,
+    'chat-tools'(s, { value }) {
+      const mode = chatMode(s)
+      if (s.page.name !== mode) return
+      if (value?.value === 'new') return actions['chat-new'](s)
+      if (value?.value === 'journal' && mode === 'chat') return open(s, 'chat-journal')
+      if (value?.value === 'settings') return open(s, 'chat-settings', { mode })
+    },
     'chat-mode'(s, { value }) {
       if (!CHAT_MODES.some(([name]) => name === value?.value) || s.page.name === value.value) return
       s.page = { name: value.value }
@@ -1050,6 +1164,7 @@ export function mountGoPanel(ctx, api, today) {
       if (!workspace) throw new Error('请选择可用的工作区')
       s.root = workspace.path
       s.threads = {}
+      s.directory = null
       s.chat = null
       s.online.clear()
       s.model = {}
@@ -1098,7 +1213,7 @@ export function mountGoPanel(ctx, api, today) {
       return redraw()
     },
     'daily-chat'(s) {
-      if (s.page.name === 'daily') return open(s, 'chat')
+      if (s.page.name === 'daily') return enterChat(s, s.date)
     },
     'save-day': updateDay,
     async 'editor-page'(s, { value }) {
@@ -1124,6 +1239,12 @@ export function mountGoPanel(ctx, api, today) {
       await saveDay(s, entry, true)
       return redraw()
     },
+    'journal-pick'(s, { value }) {
+      if (typeof go.readPickedFile !== 'function' || !journalTarget(s, value)) return { toast: '请重新打开实际记录' }
+      s.journalPicker = value
+      return { type: 'pickImage', action: 'journal-picked', maxFiles: 1 }
+    },
+    'journal-picked': insertJournalImage,
     'pick-image'(s, { value }) {
       if (s.job || typeof go.readPickedFile !== 'function') return
       const draft = composerDraft(s, value)
@@ -1136,6 +1257,7 @@ export function mountGoPanel(ctx, api, today) {
     'picked-image'(s, event) {
       const selected = s.picker
       s.picker = null
+      if (event.value?.status === 'error') return { toast: '选图失败，请重试' }
       if (event.value?.status !== 'selected' || !selected) return
       const draft = composerDraft(s, selected.args)
       if (s.job || selected.page !== s.page || selected.draft !== draft) return { toast: '对话已变化，请重新选图' }
@@ -1170,15 +1292,18 @@ export function mountGoPanel(ctx, api, today) {
       return appendNote(s, links.join('\n\n'), turn.date)
     },
     async 'read-images'(s, { value }) {
+      if (s.panel !== CHAT_PANEL) return
       if (value?.date) switchDate(s, value.date)
       const source = (await call(s, '/entry', { date: s.date })).content
       const photos = attachmentLinks(source).filter((item) => item.image).map((item) => item.ref)
       const images = value?.ref ? photos.filter((ref) => ref === value.ref) : photos.slice(0, 4)
       if (!images.length) return { toast: '请先从当天日志选择图片' }
       const id = newChat(s, 'chat')
+      s.page = { name: 'chat' }
+      s.back = []
       draftOf(s, id).refs = images
       draftOf(s, id).text = promptForImages
-      return open(s, 'chat')
+      return redraw()
     },
     search(s, event) {
       if (s.job) return { toast: '正在处理上一项操作' }
@@ -1344,7 +1469,7 @@ export function mountGoPanel(ctx, api, today) {
     },
     async 'chat-select'(s, { value }) {
       const mode = chatMode(s)
-      const conversation = (await thread(s, mode)).conversations.find(({ id }) => id === value?.id)
+      const conversation = (await conversationList(s, mode)).find(({ id }) => id === value?.id)
       if (!conversation) throw new Error('这段对话已不可用')
       s.threads[mode] = conversation.id
       if (mode === 'chat') switchDate(s, conversation.lastDate)
@@ -1372,7 +1497,7 @@ export function mountGoPanel(ctx, api, today) {
       return redraw()
     },
     'chat-images'(s, { value }) {
-      if (s.job || s.page.name !== 'chat' || s.page.before || !s.chat || s.chat.id !== s.threads.chat) return
+      if (s.sending?.id === s.threads.chat || s.job || s.page.name !== 'chat-journal' || !s.chat || s.chat.id !== s.threads.chat) return
       const draft = draftOf(s, s.chat.id)
       const page = s.imagePage ?? 0
       const offered = new Set((s.photoList ?? []).slice(page * 8, (page + 1) * 8).map(({ ref }) => ref))
@@ -1390,14 +1515,23 @@ export function mountGoPanel(ctx, api, today) {
       if (activeReply(s)) return
       if (event.value?.date && event.value.date !== s.date) return
       if (s.chat && s.page.name === s.chat.mode && event.value?.id === s.chat.id) {
-        const prompt = formText(event, 'prompt', EDIT_SIZE)
-        draftOf(s, s.chat.id).text = prompt
+        const prompt = formText(event, 'prompt', LONG_TEXT)
+        const draft = draftOf(s, s.chat.id)
+        const more = nearLimit(draft.text)
+        draft.text = prompt
+        if (more !== nearLimit(prompt)) return redraw()
         return patchData(s, { prompt })
       }
     },
-    'chat-part'(s) {
-      if (s.job || !s.chat?.id || s.page.name !== s.chat.mode) return
-      const draft = draftOf(s, s.chat.id)
+    'chat-part-remove'(s, { value }) {
+      const draft = composerDraft(s, value)
+      if (!draft || s.job || !Number.isInteger(value.index) || !draft.parts[value.index]) return
+      draft.parts.splice(value.index, 1)
+      return redraw()
+    },
+    'chat-part'(s, { value }) {
+      const draft = composerDraft(s, value)
+      if (s.job || !draft || !nearLimit(draft.text)) return
       if (!draft.text.trim()) return { toast: '可以先输入一段内容' }
       if ([...draft.parts, draft.text].join('\n\n').length > 11500) return { toast: '已接近对话长度上限' }
       draft.parts.push(draft.text)
@@ -1407,12 +1541,28 @@ export function mountGoPanel(ctx, api, today) {
     'chat-web-search'(s, { value }) {
       if (s.webSearchAvailable && value?.id === s.chat?.id) s.online.set(value.id, value.value === true)
     },
+    'chat-resume'(s, { value }) {
+      const live = s.sending
+      if (!live || live.request !== value?.request || live.root !== s.root) return redraw()
+      s.threads[live.mode] = live.id
+      if (live.mode === 'chat') switchDate(s, live.date)
+      s.page = { name: live.mode }
+      s.back = []
+      return redraw()
+    },
+    'chat-stop'(s, { value }) {
+      if (s.sending && s.sending.request === value?.request) {
+        s.sending.controller.abort()
+        return { toast: '正在停止回复' }
+      }
+    },
     'chat-send'(s, event) {
       if (event.value?.date && event.value.date !== s.date) return { toast: '日期已切换，请核对后再发送' }
       const online = event.value?.values?.['data.webSearch'] ?? s.online.get(event.value?.id)
-      return sendChat(s, event.value?.id, formText(event, 'prompt', EDIT_SIZE, true), online)
+      return sendChat(s, event.value?.id, formText(event, 'prompt', LONG_TEXT, true), online)
     },
     'chat-summary'(s) {
+      if (s.sending && s.chat?.id === s.sending.id) return { toast: '请等待回复完成再整理' }
       if (s.page.name !== 'chat' || !s.chat?.turns.length || s.page.before) return
       const pending = draftOf(s, s.chat.id)
       if (pending.photos.length || pending.refs.length || pending.parts.length || pending.text.trim()) {
@@ -1535,6 +1685,7 @@ export function mountGoPanel(ctx, api, today) {
     async 'chat-title'(s, event) {
       if (event.value?.id !== s.threads[chatMode(s)]) return
       await call(s, '/chat/title', { id: event.value.id, title: formText(event, 'name', 60), date: s.date })
+      s.directory = null
       return actions.back(s)
     },
     'chat-title-suggest'(s, { value }) {
@@ -1551,6 +1702,7 @@ export function mountGoPanel(ctx, api, today) {
       if (value?.confirmed !== true) return actions.back(s)
       const job = s.page
       if (job.target === 'chat') {
+        if (s.sending?.id === job.value) return { toast: '请先停止回复再删除对话' }
         if (s.threads[job.mode] !== job.value) throw new Error('请选择当前对话后再删除')
         await call(s, '/chat/delete', { id: job.value })
         for (const key of s.prompts.keys()) {
@@ -1561,6 +1713,7 @@ export function mountGoPanel(ctx, api, today) {
           const [root, , id] = JSON.parse(key)
           if (root === s.root && id === job.value) s.chatDrafts.delete(key)
         }
+        s.directory = null
         delete s.threads[job.mode]
         s.online.delete(job.value)
       } else if (job.target === 'template') {
@@ -1621,52 +1774,57 @@ export function mountGoPanel(ctx, api, today) {
     actions: { module: (scope, event) => enterModule(stateFor(scope), event) },
   })
 
-  go.panel(WORK_PANEL, {
-    async view(scope, caps = {}) {
-      if (!caps.components?.includes('form') || !caps.components.includes('textField')) {
-        return { v: 1, type: 'stack', title: '工作日志', children: [
-          notice('请使用支持原生表单的 DSH Go。也可以在 DSH Go 的网页界面打开周报。'),
-        ] }
-      }
-      const s = stateFor(scope)
-      const data = { status: s.notice || '自动保存' }
-      let body
-      try {
-        await ensureRoot(s)
-        if (s.page.name === 'home') body = menu()
-        else if (s.root || ['manage', 'workspaces'].includes(s.page.name)) {
-          body = await views[s.page.name](s, data, caps)
-        } else {
-          body = stack(text('打开一个工作区后即可使用周报。', 'muted'),
-            list([row('选择工作区', '', 'open', { name: 'workspaces' })]))
+  go.panel(WORK_PANEL, panelFor(stateFor))
+  go.panel(CHAT_PANEL, panelFor(chatState))
+
+  function panelFor(stateFor) {
+    return {
+      async view(scope, caps = {}) {
+        if (!caps.components?.includes('form') || !caps.components.includes('textField')) {
+          return { v: 1, type: 'stack', title: '工作日志', children: [
+            notice('请使用支持原生表单的 DSH Go。也可以在 DSH Go 的网页界面打开周报。'),
+          ] }
         }
-      } catch (error) {
-        body = stack(notice(errorText(error), 'bad'), buttons(button('重新读取', 'refresh')))
-      }
-      s.data = data
-      for (const emit of s.listeners) emit(data)
-      const title = s.workspaces?.find(({ path }) => path === s.root)?.title
-      const pageTitle = titleOf(s.page.name)
-      return { v: 2, title: title ? short(`${pageTitle} · ${title}`, 90) : pageTitle,
-        ...stack(s.page.name !== 'home' && pageHeader(s),
-          s.job ? !activeReply(s) && notice(s.job) : s.notice && s.page.name !== 'daily' && notice(s.notice), body) }
-    },
-    data(scope, emit) {
-      const s = stateFor(scope)
-      s.listeners.add(emit)
-      emit(s.data)
-      return () => s.listeners.delete(emit)
-    },
-    actions: Object.fromEntries(Object.entries({ ...actions, refresh: redraw }).map(([name, handler]) => [
-      name, async (scope, event) => {
         const s = stateFor(scope)
+        const data = { status: s.notice || '自动保存' }
+        let body
         try {
-          return await handler(s, event)
+          await ensureRoot(s)
+          if (s.page.name === 'home') body = menu()
+          else if (s.root || ['manage', 'workspaces'].includes(s.page.name)) {
+            body = await views[s.page.name](s, data, caps)
+          } else {
+            body = stack(text('打开一个工作区后即可使用周报。', 'muted'),
+              list([row('选择工作区', '', 'open', { name: 'workspaces' })]))
+          }
         } catch (error) {
-          const message = errorText(error)
-          return event.value?.bind ? publish(s, message) : { toast: message }
+          body = stack(notice(errorText(error), 'bad'), buttons(button('重新读取', 'refresh')))
         }
+        s.data = data
+        for (const emit of s.listeners) emit(data)
+        const title = s.workspaces?.find(({ path }) => path === s.root)?.title
+        const pageTitle = titleOf(s.page.name)
+        return { v: 2, title: title ? short(`${pageTitle} · ${title}`, 90) : pageTitle,
+          ...stack(s.page.name !== 'home' && pageHeader(s),
+            s.job ? !activeReply(s) && notice(s.job) : s.notice && s.page.name !== 'daily' && notice(s.notice), body) }
       },
-    ])),
-  })
+      data(scope, emit) {
+        const s = stateFor(scope)
+        s.listeners.add(emit)
+        emit(s.data)
+        return () => s.listeners.delete(emit)
+      },
+      actions: Object.fromEntries(Object.entries({ ...actions, refresh: redraw }).map(([name, handler]) => [
+        name, async (scope, event) => {
+          const s = stateFor(scope)
+          try {
+            return await handler(s, event)
+          } catch (error) {
+            const message = errorText(error)
+            return event.value?.bind ? publish(s, message) : { toast: message }
+          }
+        },
+      ])),
+    }
+  }
 }

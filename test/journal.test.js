@@ -335,7 +335,7 @@ test('Native chat updates separate sender and assistant bubbles before refresh a
     panel: (id, panel) => { panels[id] = panel },
     refresh: () => finish(),
   } }, api, () => date)
-  const panel = panels['weekly-work']
+  const panel = panels['weekly-chat']
   const render = () => panel.view(scope, { components: ['form', 'textField'] })
   const submit = async (text) => {
     refreshed = new Promise((resolve) => { finish = resolve })
@@ -347,34 +347,40 @@ test('Native chat updates separate sender and assistant bubbles before refresh a
     assert(patch.chatMine.includes(text))
     assert(!patch.chatWindow.includes(text))
   }
-  await panel.actions.module(scope, { value: { name: 'chat' } })
+  assert.equal((await panels.weekly.actions.module(scope, { value: { name: 'chat' } })).open, 'panel:weekly-chat')
   const stop = panel.data(scope, (next) => { data = next })
   const initial = JSON.stringify(await render())
-  assert(initial.includes('data.chatMine'))
-  assert(initial.includes('data.chatWindow'))
+  assert(!initial.includes('data.chatMine') && !initial.includes('data.chatWindow'))
   await submit('今天读了红楼梦')
   assert.match(data.chatWindow, /你读了《红$/)
   assert.equal(turns.length, 0)
+  const streaming = JSON.stringify(await render())
+  assert(streaming.includes('今天读了红楼梦') && streaming.includes('data.chatWindow') && streaming.includes('停止回复'))
+  await panels.weekly.actions.module(scope, { value: { name: 'daily' } })
+  await panels['weekly-work'].view(scope, { components: ['form', 'textField'] })
+  assert.match(data.chatWindow, /你读了《红$/)
   release()
   await refreshed
   assert.equal(data.sending, false)
   assert.equal(data.prompt, '')
   assert.match(data.chatWindow, /你读了《红楼梦》。/)
-  const saved = data.chatWindow
+  const saved = JSON.stringify(await render())
+  assert(saved.includes('今天读了红楼梦') && saved.includes('你读了《红楼梦》。'))
+  assert(!saved.includes('data.chatMine') && !saved.includes('data.chatWindow'))
   await submit('发送失败')
   release()
   await refreshed
   assert.equal(data.prompt, '发送失败')
   assert.match(data.chatWindow, /网络中断/)
-  await render()
-  assert.equal(data.chatWindow, saved)
+  const failed = JSON.stringify(await render())
+  assert(failed.includes('网络中断') && failed.includes('你读了《红楼梦》。'))
   assert.equal(data.prompt, '发送失败')
   await submit('切换到别处')
   await panel.actions['chat-mode'](scope, { value: { value: 'reflection' } })
   await render()
   const other = data
   release()
-  await refreshed
+  await new Promise((resolve) => setImmediate(resolve))
   assert.equal(data, other)
   stop()
 })
@@ -398,7 +404,7 @@ test('Mobile photo drafts stay in their composer until a successful send and nev
     panel: (id, panel) => { panels[id] = panel },
     readPickedFile: (handle) => Buffer.from(handle === 'bad' ? '00' : '89504e470d0a1a0a', 'hex'),
   } }, api, () => date)
-  const panel = panels['weekly-work']
+  let panel = panels['weekly-work']
   const run = (action, value = {}) => panel.actions[action]({}, { value })
   const render = async () => JSON.stringify(await panel.view({}, { components: ['form', 'textField'], features: ['files'] }))
   await run('module', { name: 'daily' })
@@ -407,7 +413,8 @@ test('Mobile photo drafts stay in their composer until a successful send and nev
   await run('daily-mode', { value: 'organized' })
   const staged = await render()
   assert(staged.includes('data.organizedBody') && !staged.includes('data.body'))
-  await run('daily-chat')
+  assert.equal((await run('daily-chat')).open, 'panel:weekly-chat')
+  panel = panels['weekly-chat']
   const args = { id: 'topic', date }
   const pick = () => run('pick-image', args)
   const finish = (handle = 'ok') => run('picked-image', { status: 'selected', files: [{ handle, name: '凭证.png' }] })
@@ -458,7 +465,7 @@ test('A native chat draft is editable by date and only the approved revision is 
     return {}
   }
   mountGoPanel({ dshGo: { panel: (id, panel) => { panels[id] = panel } } }, api, () => date)
-  const panel = panels['weekly-work']
+  const panel = panels['weekly-chat']
   const run = (action, value = {}) => panel.actions[action]({}, { value })
   const render = () => panel.view({}, { components: ['form', 'textField'] })
   const argsOf = (view, id) => {
@@ -469,7 +476,7 @@ test('A native chat draft is editable by date and only the approved revision is 
       if (args) return args
     }
   }
-  await run('module', { name: 'chat' })
+  await panels.weekly.actions.module({}, { value: { name: 'chat' } })
   await render()
   await run('chat-summary')
   await new Promise((resolve) => setImmediate(resolve))
@@ -502,4 +509,145 @@ test('A native chat draft is editable by date and only the approved revision is 
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(writes, [{ path: '/journal/organized/add', root: 'project', date, content: '核对 **35 张**' }])
   stop()
+})
+
+function mobileHost(services, options = {}) {
+  const panels = {}
+  const caps = { components: ['form', 'textField'], features: ['files'] }
+  apply({
+    get: (key) => services[key],
+    inject(keys, mount) {
+      if (keys.includes('dshGo')) mount({ dshGo: {
+        panel: (id, panel) => { panels[id] = panel }, ...options,
+      } })
+    },
+  })
+  async function session(name) {
+    const result = await panels.weekly.actions.module({}, { value: { name } })
+    const panel = panels[result.open.slice(6)]
+    const state = {}
+    state.stop = panel.data({}, (data) => { state.data = data })
+    state.run = (id, value = {}) => panel.actions[id]({}, { value })
+    state.view = async () => JSON.stringify(await panel.view({}, caps))
+    state.args = async (id) => {
+      const match = (await state.view()).match(new RegExp('"id":"' + id + '","args":(\\{[^}]+\\})'))
+      assert(match, 'Missing action ' + id)
+      return JSON.parse(match[1])
+    }
+    return state
+  }
+  return session
+}
+
+test('Go inserts a journal image into the selected original only and rejects a stale picker', async (t) => {
+  const { services, call } = await setup(t)
+  const session = mobileHost(services, { readPickedFile: () => Buffer.from('89504e470d0a1a0a', 'hex') })
+  const daily = await session('daily')
+  await daily.run('date', { value: date })
+  const original = '记录'.repeat(440)
+  await daily.run('save-day', { ...await daily.args('save-day'), value: original })
+  const view = await daily.view()
+  assert(view.includes('插入图片到原文') && !view.includes('发图片给 AI') && !view.includes('追加一页'))
+  const pick = async () => daily.run('journal-pick', await daily.args('journal-pick'))
+  const selected = { status: 'selected', files: [{ handle: 'img', name: '读书.png' }] }
+  assert.equal((await pick()).type, 'pickImage')
+  await daily.run('date', { value: '2026-12-10' })
+  assert.match((await daily.run('journal-picked', selected)).toast, /切换/)
+  assert.equal((await call('/entry', { date: '2026-12-10' }, 'GET')).content, '')
+  await daily.run('date', { value: date })
+  await pick()
+  const saved = await daily.run('journal-picked', selected)
+  assert.match(saved.toast, /已插入/)
+  const entry = (await call('/entry', {}, 'GET')).content
+  assert(entry.startsWith(original + '\n![读书.png](附件/' + date + '/'))
+  assert.equal((await call('/entry/ai', {}, 'GET')).content, '')
+  assert.equal((await call('/chat/threads', {}, 'GET')).conversations.length, 0)
+  await daily.view()
+  assert(daily.data.body.includes('读书.png'))
+  daily.stop()
+})
+
+test('Go opens stored messages as literal bubbles with working older / latest navigation', async (t) => {
+  const { services, call } = await setup(t)
+  const first = randomUUID()
+  for (let n = 1; n <= 9; n++) {
+    await call('/chat/send', { id: randomUUID(), conversation: first, prompt: '进度第' + n + '次' })
+  }
+  await call('/chat/send', { id: randomUUID(), conversation: randomUUID(), prompt: '另一个主题' })
+  const session = mobileHost(services)
+  const chat = await session('chat')
+  await chat.view()
+  await chat.run('open', { name: 'threads', mode: 'chat' })
+  const history = await chat.view()
+  assert(history.includes('进度第9次') && history.includes('9 轮'))
+  await chat.run('chat-select', { id: first })
+  const latest = await chat.view()
+  assert(latest.includes('进度第7次') && latest.includes('进度第9次') && latest.includes('已核验。'))
+  assert(!latest.includes('data.chatMine') && !latest.includes('data.chatWindow'))
+  await chat.run('chat-older', await chat.args('chat-older'))
+  assert((await chat.view()).includes('进度第2次'))
+  await chat.run('chat-older', await chat.args('chat-older'))
+  assert((await chat.view()).includes('进度第1次'))
+  await chat.run('chat-latest')
+  assert((await chat.view()).includes('进度第9次'))
+  await chat.run('chat-tools', { value: 'journal' })
+  assert((await chat.view()).includes('实际记录'))
+  await chat.run('back')
+  assert((await chat.view()).includes('进度第9次'))
+  chat.stop()
+})
+
+test('Go can stop a stalled provider, retry immediately and ignore a late answer', { timeout: 4000 }, async (t) => {
+  const { services, llm, call } = await setup(t)
+  let entered, release, refreshed
+  const waiting = new Promise((resolve) => { entered = resolve })
+  const original = llm.stream
+  llm.stream = async function * () {
+    entered()
+    await new Promise((resolve) => { release = resolve })
+    yield { type: 'text-delta', text: '迟到的回答' }
+  }
+  const session = mobileHost(services, { refresh: (id) => refreshed(id) })
+  const chat = await session('chat')
+  const args = await chat.args('chat-send')
+  const send = () => chat.run('chat-send', { ...args, values: { 'data.prompt': '背了单词' } })
+  const stopped = new Promise((resolve) => { refreshed = resolve })
+  await send()
+  await waiting
+  assert((await chat.view()).includes('停止回复'))
+  await chat.run('chat-stop', await chat.args('chat-stop'))
+  assert.equal(await stopped, 'weekly-chat')
+  assert((await chat.view()).includes('已停止回复'))
+  assert.equal(chat.data.prompt, '背了单词')
+  llm.stream = original
+  const retry = new Promise((resolve) => { refreshed = resolve })
+  await send()
+  await retry
+  release()
+  await new Promise((resolve) => setImmediate(resolve))
+  const saved = (await call('/chat/thread', { id: args.id }, 'GET')).turns
+  assert.deepEqual(saved.map((item) => item.reply), ['已核验。'])
+  chat.stop()
+})
+
+test('Short Go messages need no staging and long parts remain visible until sent', async (t) => {
+  const { services, call } = await setup(t)
+  let done
+  const sent = new Promise((resolve) => { done = resolve })
+  const session = mobileHost(services, { refresh: done })
+  const chat = await session('chat')
+  const initial = await chat.view()
+  assert(!initial.includes('分段写长消息') && !initial.includes('暂存这一段'))
+  const args = await chat.args('chat-send')
+  const first = '摘录'.repeat(430)
+  await chat.run('chat-draft', { ...args, value: first })
+  await chat.run('chat-part', await chat.args('chat-part'))
+  const pending = await chat.view()
+  assert(pending.includes('重启引擎后清空') && pending.includes('摘录'))
+  await chat.run('chat-send', { ...args, values: { 'data.prompt': '最后一段' } })
+  await sent
+  const { turns } = await call('/chat/thread', { id: args.id }, 'GET')
+  assert.equal(turns[0].prompt, first + '\n\n最后一段')
+  assert(!(await chat.view()).includes('重启引擎后清空'))
+  chat.stop()
 })

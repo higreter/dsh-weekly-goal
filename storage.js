@@ -487,7 +487,7 @@ export function renameConversation(folder, { id: param, title, date }) {
   })
 }
 
-export async function listConversations(folder) {
+export async function listConversations(folder, withPreview = false) {
   const directory = join(folder, '对话')
   const [names, removed] = await Promise.all([namesIn(directory), archivedConversations(directory)])
   const groups = new Map()
@@ -515,6 +515,10 @@ export async function listConversations(folder) {
       return {
         id,
         title: metadata?.title ?? defaultConversationTitle(id, history[0]),
+        ...(withPreview ? {
+          count: turns.length,
+          preview: Array.from(history.at(-1)?.prompt ?? '').slice(0, 72).join('').replace(/\s+/g, ' '),
+        } : {}),
         lastDate: history.at(-1)?.date ?? metadata?.date,
         updatedAt: history.at(-1)?.createdAt ?? metadata?.updatedAt ?? '',
         ...(history[0]?.reviewThread ? { reviewThread: true } : {}),
