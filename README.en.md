@@ -15,7 +15,9 @@ A DeepSeek Harness plugin for keeping daily notes, finding past tasks, and turni
 
 Daily notes save automatically. On mobile, **实际记录 → 插入图片到原文** adds an image to the end of the current section. All sections for the day share one file.
 
-In **AI 对话**, choose **发图片给 AI**, add optional text and tap **发送**. Sending a photo here leaves the journal unchanged. Use **历史对话** to switch conversations and **查看更早的消息** to read older messages.
+On mobile, open **AI 对话** and choose **对话** (chat), **查任务** (task search) or **复盘** (review). Each opens a new page. Use the phone’s Back button to return to the menu.
+
+Choose a date at the top of **对话** to set the journal day for new messages and summaries. Tap **当天记录** to read the notes for that day. To send an image, choose **发图片给 AI**, add optional text and tap **发送**. Sending a photo here leaves the journal unchanged. Use **历史对话** to switch conversations and **查看更早的消息** to read older messages.
 
 You can leave while a reply is in progress, or stop it and retry. Completed conversations are saved in the workspace. Unsent text and images stay in memory only until the engine restarts.
 

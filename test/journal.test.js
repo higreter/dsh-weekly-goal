@@ -313,6 +313,60 @@ test('Chat and reflection stream real deltas, save only complete replies and ded
   }
 })
 
+async function openAssistantPage(panels, name, scope = {}) {
+  const menu = panels['weekly-ai']
+  const { items } = (await menu.view(scope)).children[0]
+  const { action } = items.find((item) => item.action.args.name === name)
+  const result = await menu.actions[action.id](scope, { value: action.args })
+  assert.equal(result.open, 'panel:weekly-chat')
+  assert.equal(result.refresh, 'weekly-chat')
+  return panels[result.open.slice(6)]
+}
+
+test('Native AI menu opens three full pages without rendering the selected page in the menu', async () => {
+  const panels = {}
+  const calls = []
+  const caps = { components: ['form', 'textField'] }
+  const api = async (path) => {
+    calls.push(path)
+    if (path === '/bootstrap') return { workspaces: [{ path: 'project' }] }
+    if (path === '/chat/threads') return { conversations: [] }
+    if (path === '/chat/thread') return { turns: [] }
+    assert.fail(path)
+  }
+  mountGoPanel({ dshGo: { panel: (id, panel) => { panels[id] = panel } } }, api, () => date)
+  const { dshGo } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const id of ['weekly-ai', 'weekly-chat']) {
+    assert.equal(dshGo.contributes.panels.find((item) => item.id === id)?.presentation, 'page')
+  }
+  const home = panels.weekly
+  const { action } = home.view().children[0].items.find((item) => item.title === 'AI 对话')
+  const link = await home.actions[action.id]({}, { value: action.args })
+  assert.equal(link.open, 'panel:weekly-ai')
+  const menu = panels[link.open.slice(6)]
+  const initial = menu.view()
+  assert.equal(initial.children.length, 1)
+  assert.equal(initial.children[0].type, 'list')
+  assert.deepEqual(initial.children[0].items.map((item) => item.title), ['对话', '查任务', '复盘'])
+  assert.deepEqual(calls, [])
+  for (const name of ['tasks', 'reflection', 'chat']) {
+    const panel = await openAssistantPage(panels, name)
+    const page = await panel.view({}, caps)
+    const body = JSON.stringify(page)
+    assert(!body.includes('chat-mode') && !body.includes('chat-tools'))
+    assert.equal(body.includes('任务关键词'), name === 'tasks')
+    assert.equal(body.includes('复盘消息'), name === 'reflection')
+    assert.equal(body.includes('chat-send'), name !== 'tasks')
+    assert.equal(body.includes('data.date'), name === 'chat')
+    if (name === 'tasks') assert.deepEqual(calls, ['/bootstrap'])
+    if (name === 'chat') {
+      assert.deepEqual(page.children[0], { type: 'date', label: '日期', bind: 'data.date', onChange: 'date' })
+    }
+    assert.deepEqual(menu.view(), initial)
+  }
+  assert.equal(await menu.actions['ai-open']({}, { value: { name: 'daily' } }), undefined)
+})
+
 test('Native chat updates separate sender and assistant bubbles before refresh and restores interrupted drafts', async () => {
   const panels = {}
   const turns = []
@@ -347,7 +401,7 @@ test('Native chat updates separate sender and assistant bubbles before refresh a
     assert(patch.chatMine.includes(text))
     assert(!patch.chatWindow.includes(text))
   }
-  assert.equal((await panels.weekly.actions.module(scope, { value: { name: 'chat' } })).open, 'panel:weekly-chat')
+  await openAssistantPage(panels, 'chat', scope)
   const stop = panel.data(scope, (next) => { data = next })
   const initial = JSON.stringify(await render())
   assert(!initial.includes('data.chatMine') && !initial.includes('data.chatWindow'))
@@ -355,6 +409,7 @@ test('Native chat updates separate sender and assistant bubbles before refresh a
   assert.match(data.chatWindow, /你读了《红$/)
   assert.equal(turns.length, 0)
   const streaming = JSON.stringify(await render())
+  assert.equal(JSON.parse(streaming).children[0].type, 'date')
   assert(streaming.includes('今天读了红楼梦') && streaming.includes('data.chatWindow') && streaming.includes('停止回复'))
   await panels.weekly.actions.module(scope, { value: { name: 'daily' } })
   await panels['weekly-work'].view(scope, { components: ['form', 'textField'] })
@@ -376,7 +431,7 @@ test('Native chat updates separate sender and assistant bubbles before refresh a
   assert(failed.includes('网络中断') && failed.includes('你读了《红楼梦》。'))
   assert.equal(data.prompt, '发送失败')
   await submit('切换到别处')
-  await panel.actions['chat-mode'](scope, { value: { value: 'reflection' } })
+  await openAssistantPage(panels, 'reflection', scope)
   await render()
   const other = data
   release()
@@ -420,10 +475,10 @@ test('Mobile photo drafts stay in their composer until a successful send and nev
   const finish = (handle = 'ok') => run('picked-image', { status: 'selected', files: [{ handle, name: '凭证.png' }] })
   assert((await render()).includes('pick-image'))
   assert.equal((await pick()).type, 'pickImage')
-  await run('chat-mode', { value: 'reflection' })
+  await openAssistantPage(panels, 'reflection')
   await render()
   assert((await finish()).toast)
-  await run('chat-mode', { value: 'chat' })
+  await openAssistantPage(panels, 'chat')
   assert(!(await render()).includes('凭证.png'))
   await pick()
   assert((await finish('bad')).toast)
@@ -476,7 +531,7 @@ test('A native chat draft is editable by date and only the approved revision is 
       if (args) return args
     }
   }
-  await panels.weekly.actions.module({}, { value: { name: 'chat' } })
+  await openAssistantPage(panels, 'chat')
   await render()
   await run('chat-summary')
   await new Promise((resolve) => setImmediate(resolve))
@@ -524,7 +579,7 @@ function mobileHost(services, options = {}) {
   })
   async function session(name) {
     const result = await panels.weekly.actions.module({}, { value: { name } })
-    const panel = panels[result.open.slice(6)]
+    const panel = result.open === 'panel:weekly-ai' ? await openAssistantPage(panels, name) : panels[result.open.slice(6)]
     const state = {}
     state.stop = panel.data({}, (data) => { state.data = data })
     state.run = (id, value = {}) => panel.actions[id]({}, { value })
@@ -590,10 +645,54 @@ test('Go opens stored messages as literal bubbles with working older / latest na
   assert((await chat.view()).includes('进度第1次'))
   await chat.run('chat-latest')
   assert((await chat.view()).includes('进度第9次'))
-  await chat.run('chat-tools', { value: 'journal' })
-  assert((await chat.view()).includes('实际记录'))
+  await chat.run('open', { name: 'chat-journal' })
+  const journal = await chat.view()
+  assert(journal.includes('实际记录') && !journal.includes('data.date'))
   await chat.run('back')
   assert((await chat.view()).includes('进度第9次'))
+  chat.stop()
+})
+
+test('The top chat date selects the message, journal and summary day without mixing drafts', async (t) => {
+  const { services, call } = await setup(t)
+  let ready
+  const session = mobileHost(services, { refresh: (panel) => ready(panel) })
+  const chat = await session('chat')
+  const nextDay = '2026-12-10'
+  const select = async (day) => {
+    const picker = JSON.parse(await chat.view()).children[0]
+    await chat.run(picker.onChange, { bind: picker.bind, value: day })
+    const args = await chat.args('chat-send')
+    assert.equal(chat.data.date, day)
+    assert.equal(args.date, day)
+    return args
+  }
+  const first = await select(date)
+  await chat.run('chat-draft', { ...first, value: '留给前一天的草稿' })
+  const second = await select(nextDay)
+  assert.equal(chat.data.prompt, '')
+  const stale = await chat.run('chat-send', { ...first, values: { 'data.prompt': '旧日期' } })
+  assert.match(stale.toast, /日期已切换/)
+  const sent = new Promise((resolve) => { ready = resolve })
+  await chat.run('chat-send', { ...second, values: { 'data.prompt': '今天核对了 12 张单据' } })
+  await sent
+  const { turns } = await call('/chat/thread', { id: second.id }, 'GET')
+  assert.deepEqual(turns.map((turn) => turn.date), [nextDay])
+  await chat.view()
+  const summarized = new Promise((resolve) => { ready = resolve })
+  await chat.run('chat-summary')
+  await summarized
+  const add = await chat.args('chat-summary-add')
+  const added = new Promise((resolve) => { ready = resolve })
+  await chat.run('chat-summary-add', add)
+  await added
+  await chat.run('open', { name: 'chat-journal' })
+  const journal = await chat.view()
+  assert(journal.includes(nextDay) && journal.includes('已核验。') && !journal.includes('data.date'))
+  assert.equal((await call('/entry/ai', { date }, 'GET')).content, '')
+  await chat.run('back')
+  await select(date)
+  assert.equal(chat.data.prompt, '留给前一天的草稿')
   chat.stop()
 })
 

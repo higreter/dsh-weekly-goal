@@ -1,6 +1,6 @@
 {
   "name": "dsh-weekly-goal",
-  "version": "0.8.10",
+  "version": "0.8.11",
   "description": "Workspace journal, weekly and monthly reports, and AI-assisted goal reviews.",
   "type": "module",
   "main": "index.js",
@@ -78,10 +78,22 @@
           "presentation": "page"
         },
         {
-          "id": "weekly-chat",
+          "id": "weekly-ai",
           "title": {
             "zh": "AI 对话",
             "en": "AI chat"
+          },
+          "icon": "chat",
+          "placement": [
+            "plugin"
+          ],
+          "presentation": "page"
+        },
+        {
+          "id": "weekly-chat",
+          "title": {
+            "zh": "AI 助手",
+            "en": "AI assistant"
           },
           "icon": "chat",
           "placement": [

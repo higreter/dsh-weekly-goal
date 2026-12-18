@@ -7,6 +7,7 @@ import {
 } from './go-view.js'
 
 const WORK_PANEL = 'weekly-work'
+const AI_MENU = 'weekly-ai'
 const CHAT_PANEL = 'weekly-chat'
 // Leave space for the action envelope within Go's 4 KiB UTF-8 event limit.
 const LONG_TEXT = 900
@@ -18,14 +19,18 @@ const MODULES = {
   monthly: { title: '月报与目标', subtitle: '汇总周报，复盘月度目标', icon: 'goal' },
   manage: { title: '管理', subtitle: '工作区和历史版本', icon: 'folder' },
 }
-const CHAT_MODES = [['chat', '对话'], ['tasks', '查任务'], ['reflection', '复盘']]
+const AI_PAGES = {
+  chat: { title: '对话', subtitle: '发文字或图片，整理成当天的日志', icon: 'chat' },
+  tasks: { title: '查任务', subtitle: '按关键词和时间查找工作记录', icon: 'search' },
+  reflection: { title: '复盘', subtitle: '和 AI 回顾进展，分析问题和下一步', icon: 'goal' },
+}
 const PAGE_TITLES = {
-  tasks: '查任务', reflection: '复盘', history: '历史记录', 'history-document': '历史版本',
+  history: '历史记录', 'history-document': '历史版本',
   workspaces: '工作区', document: '记录预览', sources: '资料来源', templates: '周报模板',
   template: '模板详情', writing: '模型设置', goal: '月度目标', models: '选择模型', threads: '历史对话',
   'chat-journal': '当天记录', 'chat-settings': '对话设置', 'chat-message': '完整消息', rename: '重命名对话', confirm: '确认操作',
 }
-const SUBPAGES = Object.keys(PAGE_TITLES).filter((name) => name !== 'tasks' && name !== 'reflection')
+const SUBPAGES = Object.keys(PAGE_TITLES)
 const REFLECTION_SCOPES = [['', '仅当前对话'], ...Object.entries(TASK_SCOPES).filter(([scope]) => scope !== 'all')]
 const promptForImages = '请根据这些图片整理我今天记录的内容，保留原文中的数值、单位和关键细节。'
 
@@ -82,7 +87,8 @@ export function mountGoPanel(ctx, api, today) {
     return work.assistant
   }
 
-  function enterChat(work, date) {
+  function enterAssistant(work, name, date) {
+    if (!Object.hasOwn(AI_PAGES, name)) return
     const s = chatState(work.scope)
     if (work.root && s.root !== work.root) {
       s.sending?.controller.abort()
@@ -97,7 +103,7 @@ export function mountGoPanel(ctx, api, today) {
     }
     if (date) switchDate(s, date)
     s.directory = null
-    s.page = { name: 'chat' }
+    s.page = { name }
     s.back = []
     s.notice = ''
     return { refresh: CHAT_PANEL, open: 'panel:' + CHAT_PANEL }
@@ -218,21 +224,20 @@ export function mountGoPanel(ctx, api, today) {
   const dateInput = (s, data, label = '日期', value = s.date) =>
     field(data, 'date', 'date', label, value, { onChange: action('date') })
   const openButton = (label, name, extra, primary) => button(label, 'open', { name, ...extra }, primary)
-  const titleOf = (name) => MODULES[name]?.title ?? PAGE_TITLES[name] ?? '工作日志'
+  const titleOf = (name) => AI_PAGES[name]?.title ?? MODULES[name]?.title ?? PAGE_TITLES[name] ?? '工作日志'
 
-  function menu() {
-    return list(Object.entries(MODULES).map(([name, item]) => ({
-      ...row(item.title, item.subtitle, 'module', { name }), icon: item.icon,
+  function menu(entries = MODULES, actionId = 'module') {
+    return list(Object.entries(entries).map(([name, item]) => ({
+      ...row(item.title, item.subtitle, actionId, { name }), icon: item.icon,
     })))
   }
 
-  function pageHeader(s) {
+  function pageHeader(s, data) {
+    if (s.page.name === 'chat' && s.root) return dateInput(s, data)
     const previous = s.back.at(-1)
     return stack(
       previous && buttons({ ...button(`‹ ${titleOf(previous.name)}`, 'back'), style: 'plain' }),
-      CHAT_MODES.some(([name]) => s.page.name === name)
-        ? choices('chat-mode', CHAT_MODES, s.page.name)
-        : { ...text(titleOf(s.page.name)), style: { size: 'title', weight: 'semibold' } })
+      { ...text(titleOf(s.page.name)), style: { size: 'title', weight: 'semibold' } })
   }
 
   function manage(s) {
@@ -784,13 +789,15 @@ export function mountGoPanel(ctx, api, today) {
     ]
     const header = list([{ ...row(conversation.title || (reviewing ? '新复盘' : '新对话'),
       '', 'open', { name: 'threads', mode }, '历史对话 ›'), icon: 'chat' }])
-    const tools = choices('chat-tools', [
-      ['new', reviewing ? '新复盘' : '新对话'],
-      ...(!reviewing ? [['journal', '当天记录']] : []), ['settings', '设置'],
-    ])
+    const tools = [
+      button(reviewing ? '新复盘' : '新对话', 'chat-new'),
+      !reviewing && openButton('当天记录', 'chat-journal'),
+      openButton('设置', 'chat-settings', { mode }),
+    ].filter(Boolean)
     if (data.sending) return stack(header, feed,
       buttons(button('停止回复', 'chat-stop', { request: s.sending.request }), button('刷新进度', 'refresh')))
-    return stack(header, tools,
+    return stack(header,
+      { type: 'row', children: tools.map((item) => buttons({ ...item, style: 'plain' })) },
       s.sending && s.sending.root === s.root && list([row('AI 正在回复另一段对话', short(s.sending.prompt, 36),
         'chat-resume', { request: s.sending.request }, '返回查看')]),
       feed,
@@ -800,7 +807,7 @@ export function mountGoPanel(ctx, api, today) {
         text('待发送 · ' + draft.parts.length + ' 段，重启引擎后清空', 'muted'),
         list(draft.parts.map((part, index) => row(short(part, 48), '', 'chat-part-remove', { ...args, index }, '移除')))),
       form(draft.error ? '重新发送' : '发送', 'chat-send', [
-        field(data, 'prompt', 'textField', reviewing ? '复盘消息' : '发消息 · ' + s.date, draft.text,
+        field(data, 'prompt', 'textField', reviewing ? '复盘消息' : '发消息', draft.text,
           { multiline: true, maxLines: 4, maxLength: LONG_TEXT,
             placeholder: pending.length ? '可补充说明，或直接发送图片' : '输入消息…',
             onChange: action('chat-draft', args) }),
@@ -813,7 +820,7 @@ export function mountGoPanel(ctx, api, today) {
       summary && summaryCard(s, data, summary))
   }
 
-  async function chatJournal(s, data) {
+  async function chatJournal(s) {
     const draft = draftOf(s, s.threads.chat)
     const [actual, organized] = await Promise.all([
       call(s, '/entry', { date: s.date }), call(s, '/entry/ai', { date: s.date }),
@@ -822,8 +829,7 @@ export function mountGoPanel(ctx, api, today) {
     s.photoList = all
     const offset = (s.imagePage ?? 0) * 8
     const photos = all.slice(offset, offset + 8)
-    return stack(dateInput(s, data, '记入日期'),
-      text('实际记录'), ...journalPreview(actual.content, dayFileName(s.date), '当天还没有实际记录。'),
+    return stack(text('实际记录 · ' + s.date), ...journalPreview(actual.content, dayFileName(s.date), '当天还没有实际记录。'),
       photos.length && text('选择随下一条消息发送的原图', 'muted'),
       photos.length && choices('chat-images', photos.map((item) => [item.ref, short(item.name, 45)]),
         draft.refs.filter((ref) => photos.some((item) => item.ref === ref)), true),
@@ -1113,7 +1119,7 @@ export function mountGoPanel(ctx, api, today) {
 
   function enterModule(s, { value }) {
     if (!Object.hasOwn(MODULES, value?.name)) return
-    if (value.name === 'chat') return enterChat(s)
+    if (value.name === 'chat') return { open: 'panel:' + AI_MENU }
     s.page = { name: value.name }
     s.back = []
     s.notice = ''
@@ -1124,19 +1130,6 @@ export function mountGoPanel(ctx, api, today) {
     'revision', 'edit', 'stamp', 'fromTemplate', 'count']
   const actions = {
     module: enterModule,
-    'chat-tools'(s, { value }) {
-      const mode = chatMode(s)
-      if (s.page.name !== mode) return
-      if (value?.value === 'new') return actions['chat-new'](s)
-      if (value?.value === 'journal' && mode === 'chat') return open(s, 'chat-journal')
-      if (value?.value === 'settings') return open(s, 'chat-settings', { mode })
-    },
-    'chat-mode'(s, { value }) {
-      if (!CHAT_MODES.some(([name]) => name === value?.value) || s.page.name === value.value) return
-      s.page = { name: value.value }
-      s.notice = ''
-      return redraw()
-    },
     open(s, { value }) {
       if (!SUBPAGES.includes(value?.name)) return
       const args = Object.fromEntries(PAGE_ARGUMENTS.filter((key) =>
@@ -1213,7 +1206,7 @@ export function mountGoPanel(ctx, api, today) {
       return redraw()
     },
     'daily-chat'(s) {
-      if (s.page.name === 'daily') return enterChat(s, s.date)
+      if (s.page.name === 'daily') return enterAssistant(s, 'chat', s.date)
     },
     'save-day': updateDay,
     async 'editor-page'(s, { value }) {
@@ -1774,6 +1767,12 @@ export function mountGoPanel(ctx, api, today) {
     actions: { module: (scope, event) => enterModule(stateFor(scope), event) },
   })
 
+  // The native back button pops the detail page to this static list.
+  go.panel(AI_MENU, {
+    view: () => ({ v: 2, title: 'AI 对话', ...stack(menu(AI_PAGES, 'ai-open')) }),
+    actions: { 'ai-open': (scope, event) => enterAssistant(stateFor(scope), event.value?.name) },
+  })
+
   go.panel(WORK_PANEL, panelFor(stateFor))
   go.panel(CHAT_PANEL, panelFor(chatState))
 
@@ -1800,12 +1799,13 @@ export function mountGoPanel(ctx, api, today) {
         } catch (error) {
           body = stack(notice(errorText(error), 'bad'), buttons(button('重新读取', 'refresh')))
         }
+        const header = s.page.name !== 'home' && pageHeader(s, data)
         s.data = data
         for (const emit of s.listeners) emit(data)
         const title = s.workspaces?.find(({ path }) => path === s.root)?.title
         const pageTitle = titleOf(s.page.name)
         return { v: 2, title: title ? short(`${pageTitle} · ${title}`, 90) : pageTitle,
-          ...stack(s.page.name !== 'home' && pageHeader(s),
+          ...stack(header,
             s.job ? !activeReply(s) && notice(s.job) : s.notice && s.page.name !== 'daily' && notice(s.notice), body) }
       },
       data(scope, emit) {
